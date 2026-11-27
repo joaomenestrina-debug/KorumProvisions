@@ -117,7 +117,11 @@ function O:Build()
     note:SetWidth(WIDTH - 24)
     note:SetWordWrap(true)
     note:SetText(T("o_restock_note"))
-    rowY = rowY - 22
+    -- the note may wrap: the rows go under it, and the card grows by what it takes past one line
+    local extra = math.max(0, math.ceil((note.GetStringHeight and note:GetStringHeight() or 12) - 13))
+    rowY = rowY - 22 - extra
+    card:SetHeight(card:GetHeight() + extra)
+    y = y - extra
     for _, k in ipairs({{"drink", T("o_drink"), 5}, {"food", T("o_food"), 5}, {"ammo", T("o_ammo"), 200}}) do
         row, rowY = Kit.NumberRow(card.content, rowY, k[2], function() return tonumber(W()[k[1]]) or 0 end, function(n) W()[k[1]] = n end, k[3])
         Keep(row)
@@ -127,24 +131,27 @@ function O:Build()
     Keep(row)
 
     -- Idioma
-    card, y = Kit.Card(p, y, WIDTH, T("o_card_lang"), 34 + 18 + 30)
+    card, y = Kit.Card(p, y, WIDTH, T("o_card_lang"), 34 + 26)
     rowY = 0
     seg, rowY = Kit.Segmented(card.content, rowY, {
         {label = T("o_lang_auto"), value = "auto"}, {label = T("o_lang_en"), value = "en"}, {label = T("o_lang_pt"), value = "pt"},
     }, function() return KP.db.profile.lang or "auto" end, function(v) KP.db.profile.lang = (v ~= "auto") and v or nil end)
     Keep(seg)
-    local langNote = Kit.Text(card.content, 10, C.textMuted)
-    langNote:SetPoint("TOPLEFT", 0, rowY + 2)
-    langNote:SetText(T("o_lang_note"))
+    -- the words are made when the page is: a new language shows after a reload, with the button beside the note
     local reload = Kit.Button(card.content, 140, 24, T("o_reload"), function() if ReloadUI then ReloadUI() end end)
-    reload:SetPoint("LEFT", langNote, "RIGHT", 12, 0)
+    reload:SetPoint("TOPRIGHT", card.content, "TOPRIGHT", 0, rowY)
+    local langNote = Kit.Text(card.content, 10, C.textMuted)
+    langNote:SetPoint("LEFT", card.content, "TOPLEFT", 0, rowY - 12)
+    langNote:SetPoint("RIGHT", reload, "LEFT", -12, 0)
+    langNote:SetWordWrap(true)
+    langNote:SetText(T("o_lang_note"))
 
     content:SetHeight(-y + 16)
     outer:SetScript("OnShow", function()
         for _, r in ipairs(syncs) do if r.Sync then r:Sync() end end
         if bar and bar.Refresh then bar:Refresh() end
     end)
-    self.panel = outer
+    self.panel, self.content = outer, content
     return outer
 end
 

@@ -1,0 +1,314 @@
+"""Korum Provisions, buffs of the leveling (Buffs.lua; moved from the guide's Modules/Buffs.lua): the sheet by level and class, the effects read from the auras, the warning, and the
+way to buy what is missing."""
+import pathlib
+import sys
+import unittest
+
+from lupa import lua51
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+from client_mock import FRAMES
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+
+
+class BuffsTest(unittest.TestCase):
+    def setUp(self):
+        lua = self.lua = lua51.LuaRuntime(unpack_returned_tuples=True)
+        lua.execute(FRAMES)
+        lua.execute("""
+            QM = {L = setmetatable({MSG_PREFIX = "KLG"}, {__index = function(_, k) return k end}), db = {profile = {}}, isMoP = false}
+            LEVEL, CLASS, COMBAT, DEAD = 20, "WARRIOR", false, false
+            NOW = 1000
+            function GetTime() return NOW end
+            function UnitLevel() return LEVEL end
+            function UnitClass() return "Guerreiro", CLASS end
+            function InCombatLockdown() return COMBAT end
+            function UnitIsDeadOrGhost() return DEAD end
+            UIErrorsFrame = NewFrame(); TOASTS = {}
+            UIErrorsFrame.AddMessage = function(_, text) TOASTS[#TOASTS + 1] = text end
+            -- the bags: id -> count
+            BAGS = {}
+            ICONS = {[2454] = 111, [3391] = 112, [2457] = 113, [5480] = 114, [2871] = 115}
+            SPELLS = {[2454] = {"Força Menor", 9000}, [3391] = {"Força de Ogro", 9001}}
+            C_Item = {
+                GetItemCount = function(id) return BAGS[id] or 0 end,
+                GetItemNameByID = function(id) return "item" .. id end,
+                GetItemIconByID = function(id) return ICONS[id] end,
+                GetItemSpell = function(id) local s = SPELLS[id]; if s then return s[1], s[2] end end,
+                RequestLoadItemDataByID = function() end,
+            }
+            AURAS = {}
+            C_UnitAuras = {GetAuraDataByIndex = function(_, i) return AURAS[i] end}
+            WEAPON = false
+            function GetWeaponEnchantInfo() return WEAPON end
+            GameTooltip = NewFrame()
+            -- where to buy
+            VENDOR = nil
+            QM.DB = {GetItem = function(_, id) return VENDOR and {vendors = {777}} or {} end,
+                     GetNPCSpawnLocations = function() return VENDOR and {{mapId = 1, x = 40, y = 50}} or nil end,
+                     GetNPC = function() return {name = "Ferreiro Brann"} end}
+            function QM:GetDistanceToPoint() return 120 end
+            function QM:FormatDistance(d) return d .. " jardas" end
+            WAYPOINTS = {}
+            function QM:SetWaypoint(q, o, x, y, map, text) WAYPOINTS[#WAYPOINTS + 1] = {x = x, y = y, map = map, text = text}; return true end
+            QM.Townsfolk = {GoToNearest = function(_, key) AH_CALLS = (AH_CALLS or 0) + 1; return true end}
+            ADDED = {}
+            GoldRadar = {Buy = {Data = function() return {lists = {}} end, Add = function(_, id, max, qty, list) ADDED[#ADDED + 1] = {id = id, qty = qty, list = list}; return true end,
+                                SetActive = function() end}}
+        """)
+        lua.execute("GetLocale = function() return 'ptBR' end")
+        lua.eval("function(src, ns) assert(loadstring(src, 'Locales.lua'))('KorumProvisions', ns) end")(
+            (ROOT / "Locales.lua").read_text(encoding="utf-8"), lua.eval("QM"))
+        lua.eval("function(src) assert(loadstring(src, 'Buffs.lua'))('KorumProvisions', QM) end")(
+            (ROOT / "Buffs.lua").read_text(encoding="utf-8"))
+        self.B = lua.eval("QM.Buffs")
+        self.call = lua.eval("function(o, m, ...) return o[m](o, ...) end")
+
+    def said(self):
+        return [self.lua.eval(f"PRINTS[{i}]") for i in range(1, self.lua.eval("#PRINTS") + 1)]
+
+    # ------------------------------------------------------------------ the sheet
+    def test_the_brackets(self):
+        f = self.lua.eval("QM.Buffs.BracketOf")
+        self.assertIsNone(f(14))
+        self.assertEqual((f(15), f(24), f(25), f(34), f(35), f(44), f(45), f(54), f(55), f(60)), (15, 15, 25, 25, 35, 35, 45, 45, 55, 55))
+        self.assertIsNone(f(61))
+
+    def plan(self):
+        return self.call(self.B, "Plan")
+
+    def test_a_warrior_at_level_20(self):
+        p = self.plan()
+        self.assertEqual((p.bracket, p.key), (15, "WARRIOR"))
+        self.assertEqual((p.pot.id, p.weapon.id, p.food.id), (2454, 2871, 5480))
+
+    def test_levels_outside_the_sheet_have_no_plan(self):
+        self.lua.execute("LEVEL = 10")
+        self.assertIsNone(self.plan())
+        self.lua.execute("LEVEL = 61")
+        self.assertIsNone(self.plan())
+
+    def test_a_hunters_weapon_slot_is_a_scope_on_the_ranged_weapon(self):
+        self.lua.execute("CLASS = 'HUNTER'; LEVEL = 30")
+        p = self.plan()
+        self.assertEqual(p.pot.id, 3390)                  # Lesser Agility
+        self.assertEqual(p.weapon.name, "Accurate Scope")
+        self.lua.execute("RANGED = 'item:2825::::::::30:::::'; function GetInventoryItemLink(_, slot) return slot == 18 and RANGED or nil end")
+        self.assertFalse(self.active("weapon"))           # no enchantment on the bow
+        self.lua.execute("RANGED = 'item:2825:33:::::::30:::::'")
+        self.assertTrue(self.active("weapon"))
+        self.lua.execute("BAGS[4407] = 1; RANGED = 'item:2825::::::::30:::::'")
+        self.call(self.B, "Refresh")
+        weapon = self.lua.eval("KorumProvisionsBuffweapon")
+        self.assertEqual(weapon._attr["macrotext"], "/use item:4407\n/use 18")   # onto the ranged weapon
+        self.assertEqual(weapon.count._text, "1/1")
+        # a weaker scope on the bow (+2, Standard): it is told apart, and one Accurate is asked for
+        self.lua.execute("RANGED = 'item:2825:32:::::::30:::::'")
+        self.call(self.B, "Refresh")
+        s = self.lua.eval("QM.Buffs.status.weapon")
+        self.assertTrue(s.upgrade)
+        self.assertEqual(s.applied, 2)
+        self.assertEqual(weapon.count._text, "1/1")
+        # the same scope as the table's: nothing to do
+        self.lua.execute("RANGED = 'item:2825:33:::::::30:::::'")
+        self.call(self.B, "Refresh")
+        self.assertFalse(self.lua.eval("QM.Buffs.status.weapon").upgrade)
+        self.assertEqual(weapon.count._text, "1/0")
+
+    def test_the_sheet_by_bracket_and_class(self):
+        names = {}
+        for level, cls in ((15, "ROGUE"), (25, "SHAMAN"), (35, "MAGE"), (35, "PRIEST"), (25, "WARLOCK"), (15, "PALADIN")):
+            self.lua.execute(f"LEVEL = {level}; CLASS = '{cls}'")
+            p = self.plan()
+            names[(level, cls)] = (p.pot.name, p.weapon and p.weapon.name, p.food.name)
+        self.assertEqual(names[(15, "ROGUE")], ("Elixir of Minor Agility", "Heavy Sharpening Stone", "Hot Lion Chops"))
+        self.assertEqual(names[(25, "SHAMAN")], ("Elixir of Brute Force", "Solid Weightstone", "Bear Brisket"))
+        self.assertEqual(names[(35, "MAGE")], ("Lesser Arcane Elixir", "Minor Wizard Oil", "Nightfin Soup"))
+        self.assertEqual(names[(35, "PRIEST")], ("Lesser Arcane Elixir", "Minor Wizard Oil", "Nightfin Soup"))
+        self.assertEqual(names[(25, "WARLOCK")], ("Lesser Arcane Elixir", "Minor Wizard Oil", "Smoked Sagefish"))
+        self.assertEqual(names[(15, "PALADIN")], ("Elixir of Minor Strength", "Heavy Sharpening Stone", "Lean Venison"))
+
+    def test_every_item_of_the_sheet_has_an_id(self):
+        missing = self.lua.eval("(function() local out = {} for k, v in pairs(QM.Buffs.ITEM) do if not v.id then out[#out + 1] = k end end return table.concat(out, ',') end)()")
+        self.assertEqual(missing, "")
+        self.assertEqual(self.lua.eval("QM.Buffs.ITEM.bearBrisket.id"), 250074)
+
+    def test_a_druid_is_a_feral_or_a_caster(self):
+        self.lua.execute("CLASS = 'DRUID'; LEVEL = 36")
+        self.lua.execute("QM.Gear = {Role = function() return 'agimelee' end}")
+        self.assertEqual(self.plan().key, "DRUID_FERAL")
+        self.assertEqual(self.plan().pot.name, "Elixir of Agility")
+        self.lua.execute("QM.Gear = {Role = function() return 'caster' end}")
+        self.assertEqual(self.plan().key, "DRUID_CASTER")
+        self.lua.execute("QM.db.profile.buffs.druid = 'feral'")                       # the choice wins
+        self.assertEqual(self.plan().key, "DRUID_FERAL")
+
+    def test_mop_has_no_plan(self):
+        self.lua.execute("QM.isMoP = true")
+        self.assertIsNone(self.plan())
+
+    # ------------------------------------------------------------------ the effects
+    def active(self, slot):
+        return self.lua.eval(f"function() return QM.Buffs:Active('{slot}', QM.Buffs:Plan()) end")()
+
+    def test_food_is_well_fed_in_any_language(self):
+        self.assertFalse(self.active("food"))
+        self.lua.execute("AURAS = {{name = 'Bem alimentado', spellId = 1, icon = 5}}")
+        self.assertTrue(self.active("food"))
+        self.lua.execute("AURAS = {{name = 'Well Fed', spellId = 1, icon = 5}}")
+        self.assertTrue(self.active("food"))
+
+    def test_the_weapon_buff_is_the_enchantment_of_the_weapon(self):
+        self.assertFalse(self.active("weapon"))
+        self.lua.execute("WEAPON = true")
+        self.assertTrue(self.active("weapon"))
+
+    def test_the_elixir_by_the_spell_of_the_item_its_name_or_its_icon(self):
+        self.assertFalse(self.active("pot"))
+        self.lua.execute("AURAS = {{name = 'outra coisa', spellId = 9000, icon = 1}}")
+        self.assertTrue(self.active("pot"))                                            # by the spell id
+        self.lua.execute("AURAS = {{name = 'Força Menor', spellId = 1, icon = 1}}")
+        self.assertTrue(self.active("pot"))                                            # by the name
+        self.lua.execute("AURAS = {{name = 'x', spellId = 1, icon = 111}}")
+        self.assertTrue(self.active("pot"))                                            # by the icon
+        self.lua.execute("AURAS = {{name = 'Força de Ogro', spellId = 9001, icon = 1}}")
+        self.assertTrue(self.active("pot"))                                            # another elixir of the class counts too
+
+    def test_an_elixir_whose_aura_is_unknown_is_not_taken_for_off(self):
+        self.lua.execute("SPELLS = {}")
+        self.assertIsNone(self.active("pot"))
+
+    # ------------------------------------------------------------------ the warning
+    def test_the_warning_names_what_is_off_and_what_is_in_the_bags(self):
+        self.lua.execute("BAGS[2454] = 3")
+        self.call(self.B, "Warn", True)
+        said = " ".join(self.said())
+        self.assertIn("o elixir", said)
+        self.assertIn("você tem 3", said)
+        self.assertIn("a comida", said)
+        self.assertIn("não tem na bolsa", said)
+        self.assertEqual(self.lua.eval("#TOASTS"), 3)                                  # on the screen too
+
+    def test_no_warning_in_combat_when_dead_or_off(self):
+        self.lua.execute("COMBAT = true")
+        self.call(self.B, "Warn", True)
+        self.lua.execute("COMBAT = false; DEAD = true")
+        self.call(self.B, "Warn", True)
+        self.lua.execute("DEAD = false; QM.db.profile.buffs = {warn = false}")
+        self.call(self.B, "Warn", True)
+        self.assertEqual(self.said(), [])
+
+    def test_the_same_effect_is_told_again_only_after_a_while_or_when_it_drops(self):
+        self.lua.execute("WEAPON = true; AURAS = {{name = 'Well Fed', spellId = 1, icon = 1}, {name = 'x', spellId = 9000, icon = 1}}")
+        self.call(self.B, "Warn", True)
+        self.assertEqual(self.said(), [])                                              # everything is on
+        self.lua.execute("WEAPON = false")                                              # the weapon buff ends
+        self.call(self.B, "Warn", False)
+        self.assertEqual(len(self.said()), 1)
+        self.call(self.B, "Warn", False)
+        self.assertEqual(len(self.said()), 1)                                           # not again at once
+        self.lua.execute("NOW = NOW + 301")
+        self.call(self.B, "Warn", False)
+        self.assertEqual(len(self.said()), 2)                                           # and again after five minutes
+        self.lua.execute("WEAPON = true")
+        self.call(self.B, "Warn", False)
+        self.lua.execute("WEAPON = false")
+        self.call(self.B, "Warn", False)
+        self.assertEqual(len(self.said()), 3)                                           # an effect that came back and dropped: at once
+
+    # ------------------------------------------------------------------ the strip
+    def test_the_strip_shows_the_slots_and_what_a_click_does(self):
+        self.lua.execute("BAGS[5480] = 12")
+        self.call(self.B, "Refresh")
+        f = self.lua.eval("KorumProvisionsStrip")
+        self.assertTrue(f._shown)
+        food = self.lua.eval("KorumProvisionsBufffood")
+        self.assertEqual(food._attr["type"], "macro")
+        self.assertEqual(food._attr["macrotext"], "/use item:5480")
+        pot = self.lua.eval("KorumProvisionsBuffpot")
+        self.assertIsNone(pot._attr["type"])                                        # nothing to use: the click goes to the purchase
+        weapon = self.lua.eval("KorumProvisionsBuffweapon")
+        self.lua.execute("BAGS[2871] = 1")
+        self.call(self.B, "Refresh")
+        self.assertEqual(weapon._attr["macrotext"], "/use item:2871\n/use 16")         # on the main hand
+
+    def test_the_icon_says_have_over_recommended(self):
+        self.lua.execute("BAGS[5480] = 5")
+        self.call(self.B, "Refresh")
+        self.assertEqual(self.lua.eval("KorumProvisionsBufffood").count._text, "5/10")       # 8 for 2 h, and 2 spare for a death
+        self.lua.execute("QM.db.profile.buffs.hours = 1")
+        self.call(self.B, "Refresh")
+        self.assertEqual(self.lua.eval("KorumProvisionsBufffood").count._text, "5/6")
+        self.assertEqual(self.lua.eval("KorumProvisionsBuffpot").count._text, "0/3")
+        self.assertEqual(self.lua.eval("KorumProvisionsBuffweapon").count._text, "0/2")    # the weapon buff stays through death
+        self.lua.execute("QM.db.profile.buffs.reserve = 0")
+        self.call(self.B, "Refresh")
+        self.assertEqual(self.lua.eval("KorumProvisionsBuffpot").count._text, "0/1")
+
+    def test_the_end_of_the_leveling_picks_what_the_level_allows(self):
+        self.lua.execute("LEVEL = 45; CLASS = 'ROGUE'")
+        p = self.plan()
+        self.assertEqual(p.pot.name, "Elixir of Greater Agility")           # the Mongoose asks for 46
+        self.assertEqual(p.food.name, "Grilled Squid")
+        self.lua.execute("LEVEL = 47")
+        self.assertEqual(self.plan().pot.name, "Elixir of the Mongoose")
+        self.lua.execute("LEVEL = 56; CLASS = 'MAGE'")
+        p = self.plan()
+        self.assertEqual((p.pot.name, p.weapon.name, p.food.name), ("Greater Arcane Elixir", "Brilliant Wizard Oil", "Runn Tum Tuber Surprise"))
+
+    def test_a_hunter_gets_three_icons(self):
+        self.lua.execute("CLASS = 'HUNTER'; LEVEL = 30")
+        self.call(self.B, "Refresh")
+        self.assertTrue(self.lua.eval("KorumProvisionsBuffpot")._shown)
+        self.assertTrue(self.lua.eval("KorumProvisionsBuffweapon")._shown)
+
+    def test_the_strip_is_hidden_outside_the_sheet_or_when_turned_off(self):
+        self.call(self.B, "Refresh")
+        self.assertTrue(self.lua.eval("KorumProvisionsStrip")._shown)
+        self.lua.execute("LEVEL = 61")
+        self.call(self.B, "Refresh")
+        self.assertFalse(self.lua.eval("KorumProvisionsStrip")._shown)
+        self.lua.execute("LEVEL = 20")
+        self.call(self.B, "SetEnabled", False)
+        self.assertFalse(self.lua.eval("KorumProvisionsStrip")._shown)
+
+    # ------------------------------------------------------------------ buying
+    def test_the_purchase_goes_to_the_auction_house_and_the_list_of_the_radar(self):
+        self.assertTrue(self.call(self.B, "Buy", "pot"))
+        self.assertEqual(self.lua.eval("AH_CALLS"), 1)
+        self.assertEqual(self.lua.eval("#WAYPOINTS"), 0)
+        added = self.lua.eval("ADDED[1]")
+        self.assertEqual((added.id, added.qty, added.list), (2454, 4, "Buffs do leveling"))      # 2 h, an elixir an hour, 2 spare
+        self.assertIn("Casa de Leilões", " ".join(self.said()))
+
+    def test_the_food_is_bought_by_the_stack(self):
+        self.lua.execute("BAGS[5480] = 3")
+        self.call(self.B, "Buy", "food")
+        self.assertEqual(self.lua.eval("ADDED[1].qty"), 7)                     # 8 for 2 h (15 min each) and 2 spare, 3 in the bags
+
+    def test_what_a_vendor_sells_sends_the_arrow_to_the_vendor(self):
+        self.lua.execute("VENDOR = true")
+        self.call(self.B, "Buy", "weapon")
+        way = self.lua.eval("WAYPOINTS[1]")
+        self.assertEqual((way.x, way.y, way.map), (40, 50, 1))
+        self.assertIsNone(self.lua.eval("AH_CALLS"))
+        self.assertIn("Ferreiro Brann", " ".join(self.said()))
+
+    def test_alone_it_says_what_to_buy_and_where_it_may_be(self):
+        self.lua.execute("GoldRadar = nil; QM.DB = nil; QM.Townsfolk = nil; QM.db.profile.lang = 'en'")
+        self.assertTrue(self.call(self.B, "Buy", "pot"))
+        said = " ".join(self.said())
+        self.assertIn("buy 4", said)
+        self.assertIn("Auction House", said)
+        self.assertEqual(self.lua.eval("#WAYPOINTS"), 0)
+
+    def test_without_the_radar_the_arrow_still_goes_to_the_auctioneer(self):
+        self.lua.execute("GoldRadar = nil")
+        self.call(self.B, "Buy", "pot")
+        self.assertEqual(self.lua.eval("AH_CALLS"), 1)
+        self.assertNotIn("Radar", " ".join(self.said()))
+
+
+if __name__ == "__main__":
+    unittest.main()

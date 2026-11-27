@@ -1,0 +1,986 @@
+--[[
+    Korum Provisions - buffs of the leveling
+    ----------------------------------------
+    (Moved from Korum Leveling Guide's Modules/Buffs.lua on 26/11; Core.lua gives it the namespace it was written for.)
+
+    A table by level and class (from a leveling consumables sheet) of what is worth carrying while leveling:
+
+        - a potion/elixir for the main stat (strength, agility or spell damage),
+        - a weapon buff (sharpening stone, weightstone or wizard oil: it stays through death), none for a hunter,
+        - food (the 5% experience of Well Fed).
+
+    The brackets are 15-24, 25-34 and 35-44 (the sheet), and 45-54 and 55-60 (added on 26/11 with the consumables of the end of
+    the leveling: Elixir of Giants and of the Mongoose, Greater Arcane, Dense and Elemental stones, Wizard Oils, the stat foods).
+    A slot may name a few items, the best first: the first the character's level allows is the one used, and the others show in
+    the tooltip as other options.
+
+    How many to carry: enough for the hours of play of a session (profile.buffs.hours, 2), by how long each effect lasts (an
+    elixir an hour, a stone or an oil half an hour, the food a quarter of an hour). The icon says "have/recommended" (5/8), red
+    while short; the purchase and the Restock button at a merchant that sells it go up to that number.
+
+    What it does:
+      - a small strip of three icons (movable) while a bracket applies: the icon is green and lit while the effect is on, red and
+        dim while it is off; the corner has how many of it the bags hold;
+      - it tells the player, on the screen and in the chat, each time an effect is not active (when it ends, at login, after
+        a death, on a level-up into a new bracket), out of combat, again every few minutes while it stays off;
+      - the icon is the way to the buff: with the item in the bags a click uses it (a weapon buff goes on the main hand), without
+        it a click leads to where it is bought: the arrow to the nearest vendor that sells it, or else to the nearest auctioneer,
+        and the item goes onto a shopping list of Korum Radar (when that is installed) with the number to buy.
+
+    An effect is known from the player's auras (the item's own spell, its icon, or "Well Fed" for food) and from the weapon's
+    enchantment. When the module cannot tell which aura an elixir gives (its data not loaded yet) it does not warn.
+
+    Settings (profile.buffs): enabled, warn, hud, sound, point {p, x, y}, druid ("feral" | "caster"). On the screen: the settings page
+    (Options.lua; a right click on the strip's tab opens it). /kp [on|off|warn|hud|feral|caster|reset]
+]]
+
+local addonName, QM = ...
+local L = QM.L
+local function T(...) return QM.T(...) end
+
+QM.Buffs = QM.Buffs or {}
+local B = QM.Buffs
+
+-- ============================================================================
+-- The sheet
+-- ============================================================================
+
+-- Item ids are the game's (Classic ones that Forever keeps, and the Forever-only ones the sheet uses); an item given without an id
+-- would be found in the bags by its English name only.
+local ITEM = {
+    minorStrength = {id = 2454,   name = "Elixir of Minor Strength"},
+    ogreStrength  = {id = 3391,   name = "Elixir of Ogre's Strength"},
+    minorAgility  = {id = 2457,   name = "Elixir of Minor Agility"},
+    lesserAgility = {id = 3390,   name = "Elixir of Lesser Agility"},
+    agility       = {id = 8949,   name = "Elixir of Agility"},
+    minorArcane   = {id = 247754, name = "Minor Arcane Elixir"},
+    lesserArcane  = {id = 250342, name = "Lesser Arcane Elixir"},
+
+    heavySharpening = {id = 2871, name = "Heavy Sharpening Stone"},
+    solidSharpening = {id = 7964, name = "Solid Sharpening Stone"},
+    heavyWeight     = {id = 3241, name = "Heavy Weightstone"},
+    solidWeight     = {id = 7965, name = "Solid Weightstone"},
+    minorOil        = {id = 20744, name = "Minor Wizard Oil"},
+
+    leanVenison   = {id = 5480,  name = "Lean Venison"},
+    hotLionChops  = {id = 3727,  name = "Hot Lion Chops"},
+    smokedSagefish = {id = 21072, name = "Smoked Sagefish"},
+    bearBrisket   = {id = 250074, name = "Bear Brisket"},       -- Forever-only (Carne de Peito de Urso)
+    crocStew      = {id = 20074, name = "Heavy Crocolisk Stew"},
+    jungleStew    = {id = 12212, name = "Jungle Stew"},
+    nightfinSoup  = {id = 13931, name = "Nightfin Soup"},
+
+    bruteForce     = {id = 13453, name = "Elixir of Brute Force", minLevel = 20},   -- Forever: +8 Strength and Stamina, 1 h
+
+    -- a hunter's weapon slot is a scope on the ranged weapon: it stays (scope = true), so one is enough
+    -- dmg: the damage it adds, to tell a weaker scope already on the weapon
+    crudeScope    = {id = 4405,   name = "Crude Scope", scope = true, dmg = 1},
+    standardScope = {id = 4406,   name = "Standard Scope", scope = true, dmg = 2},
+    accurateScope = {id = 4407,   name = "Accurate Scope", scope = true, dmg = 3},
+    deadlyScope   = {id = 10546,  name = "Deadly Scope", scope = true, dmg = 5},
+    sniperScope   = {id = 10548,  name = "Sniper Scope", scope = true, dmg = 7},
+    saftScope     = {id = 279272, name = "SAF-T Ultra Precision Scope", scope = true},   -- Forever (engineering 300); its effect unknown
+
+    -- the end of the leveling (minLevel: what the item asks; the client's own figure wins when it knows the item)
+    greaterAgility = {id = 9187,  name = "Elixir of Greater Agility", minLevel = 38},
+    mongoose       = {id = 13452, name = "Elixir of the Mongoose", minLevel = 46},
+    giants         = {id = 9206,  name = "Elixir of Giants", minLevel = 46},
+    arcane         = {id = 9155,  name = "Arcane Elixir", minLevel = 37, dur = 30},
+    greaterArcane  = {id = 13454, name = "Greater Arcane Elixir", minLevel = 47, dur = 30},
+    denseSharpening = {id = 12404, name = "Dense Sharpening Stone", minLevel = 35},
+    denseWeight     = {id = 12643, name = "Dense Weightstone", minLevel = 35},
+    elementalSharpening = {id = 18262, name = "Elemental Sharpening Stone", minLevel = 50},
+    lesserOil      = {id = 20746, name = "Lesser Wizard Oil", minLevel = 30},
+    wizardOil      = {id = 20750, name = "Wizard Oil", minLevel = 40},
+    brilliantOil   = {id = 20749, name = "Brilliant Wizard Oil", minLevel = 45},
+    grilledSquid   = {id = 13928, name = "Grilled Squid", minLevel = 35},
+    dumplings      = {id = 20452, name = "Smoked Desert Dumplings", minLevel = 45},
+    tuberSurprise  = {id = 18254, name = "Runn Tum Tuber Surprise", minLevel = 45},
+    monsterOmelet  = {id = 12218, name = "Monster Omelet", minLevel = 35},
+    wolfSteak      = {id = 18045, name = "Tender Wolf Steak", minLevel = 40},
+}
+B.ITEM = ITEM
+
+-- bracket -> class key -> {pot, weapon (nil: none), food}
+-- A slot is an item, or a list of items with the best first ({"mongoose", "greaterAgility"}).
+local function Slot(v)
+    if not v then return nil end
+    if type(v) == "table" then
+        local list = {}
+        for _, k in ipairs(v) do list[#list + 1] = ITEM[k] end
+        return list
+    end
+    return {ITEM[v]}
+end
+local function Row(pot, weapon, food) return {pot = Slot(pot), weapon = Slot(weapon), food = Slot(food)} end
+B.PLAN = {
+    [15] = {
+        WARRIOR = Row("minorStrength", "heavySharpening", "leanVenison"),
+        ROGUE = Row("minorAgility", "heavySharpening", "hotLionChops"),
+        HUNTER = Row("minorAgility", {"standardScope", "crudeScope"}, "hotLionChops"),
+        PALADIN = Row("minorStrength", "heavySharpening", "leanVenison"),
+        SHAMAN = Row("minorStrength", "heavyWeight", "leanVenison"),
+        DRUID_FERAL = Row("minorStrength", "heavyWeight", "leanVenison"),
+        DRUID_CASTER = Row("minorArcane", "minorOil", "smokedSagefish"),
+        PRIEST = Row("minorArcane", "minorOil", "smokedSagefish"),
+        MAGE = Row("minorArcane", "minorOil", "smokedSagefish"),
+        WARLOCK = Row("minorArcane", "minorOil", "smokedSagefish"),
+    },
+    [25] = {
+        WARRIOR = Row({"bruteForce", "ogreStrength"}, "solidSharpening", "bearBrisket"),
+        ROGUE = Row("lesserAgility", "solidSharpening", "crocStew"),
+        HUNTER = Row("lesserAgility", {"accurateScope", "standardScope"}, "crocStew"),
+        PALADIN = Row({"bruteForce", "ogreStrength"}, "solidSharpening", "bearBrisket"),
+        SHAMAN = Row({"bruteForce", "ogreStrength"}, "solidWeight", "bearBrisket"),
+        DRUID_FERAL = Row({"bruteForce", "ogreStrength"}, "solidWeight", "bearBrisket"),
+        DRUID_CASTER = Row("lesserArcane", "minorOil", "smokedSagefish"),
+        PRIEST = Row("lesserArcane", "minorOil", "smokedSagefish"),
+        MAGE = Row("lesserArcane", "minorOil", "smokedSagefish"),
+        WARLOCK = Row("lesserArcane", "minorOil", "smokedSagefish"),
+    },
+    [35] = {
+        WARRIOR = Row({"bruteForce", "ogreStrength"}, "solidSharpening", "jungleStew"),
+        ROGUE = Row("agility", "solidSharpening", "jungleStew"),
+        HUNTER = Row("agility", {"accurateScope", "standardScope"}, "jungleStew"),
+        PALADIN = Row({"bruteForce", "ogreStrength"}, "solidSharpening", "jungleStew"),
+        SHAMAN = Row({"bruteForce", "ogreStrength"}, "solidWeight", "jungleStew"),
+        DRUID_FERAL = Row("agility", "solidWeight", "jungleStew"),
+        DRUID_CASTER = Row("lesserArcane", "minorOil", "nightfinSoup"),
+        PRIEST = Row("lesserArcane", "minorOil", "nightfinSoup"),
+        MAGE = Row("lesserArcane", "minorOil", "nightfinSoup"),
+        WARLOCK = Row("lesserArcane", "minorOil", "nightfinSoup"),
+    },
+    [45] = {
+        WARRIOR = Row({"giants", "bruteForce", "ogreStrength"}, "denseSharpening", {"dumplings", "monsterOmelet"}),
+        ROGUE = Row({"mongoose", "greaterAgility"}, "denseSharpening", {"grilledSquid", "monsterOmelet"}),
+        HUNTER = Row({"mongoose", "greaterAgility"}, {"deadlyScope", "accurateScope"}, {"grilledSquid", "monsterOmelet"}),
+        PALADIN = Row({"giants", "bruteForce", "ogreStrength"}, "denseSharpening", {"dumplings", "monsterOmelet"}),
+        SHAMAN = Row({"giants", "bruteForce", "ogreStrength"}, "denseWeight", {"dumplings", "monsterOmelet"}),
+        DRUID_FERAL = Row({"mongoose", "greaterAgility"}, "denseWeight", {"grilledSquid", "monsterOmelet"}),
+        DRUID_CASTER = Row({"greaterArcane", "arcane"}, {"brilliantOil", "wizardOil"}, {"tuberSurprise", "nightfinSoup"}),
+        PRIEST = Row({"greaterArcane", "arcane"}, {"brilliantOil", "wizardOil"}, {"tuberSurprise", "nightfinSoup"}),
+        MAGE = Row({"greaterArcane", "arcane"}, {"brilliantOil", "wizardOil"}, {"tuberSurprise", "nightfinSoup"}),
+        WARLOCK = Row({"greaterArcane", "arcane"}, {"brilliantOil", "wizardOil"}, {"tuberSurprise", "nightfinSoup"}),
+    },
+    [55] = {
+        WARRIOR = Row("giants", {"elementalSharpening", "denseSharpening"}, {"dumplings", "wolfSteak"}),
+        ROGUE = Row("mongoose", {"elementalSharpening", "denseSharpening"}, {"grilledSquid", "wolfSteak"}),
+        HUNTER = Row("mongoose", {"sniperScope", "saftScope", "deadlyScope"}, {"grilledSquid", "wolfSteak"}),
+        PALADIN = Row("giants", {"elementalSharpening", "denseSharpening"}, {"dumplings", "wolfSteak"}),
+        SHAMAN = Row("giants", "denseWeight", {"dumplings", "wolfSteak"}),
+        DRUID_FERAL = Row("mongoose", "denseWeight", {"grilledSquid", "wolfSteak"}),
+        DRUID_CASTER = Row("greaterArcane", "brilliantOil", {"tuberSurprise", "nightfinSoup"}),
+        PRIEST = Row("greaterArcane", "brilliantOil", {"tuberSurprise", "nightfinSoup"}),
+        MAGE = Row("greaterArcane", "brilliantOil", {"tuberSurprise", "nightfinSoup"}),
+        WARLOCK = Row("greaterArcane", "brilliantOil", {"tuberSurprise", "nightfinSoup"}),
+    },
+}
+B.BRACKETS = {15, 25, 35, 45, 55}
+local LAST_LEVEL = 60
+
+-- Consumables of Forever whose effect no site lists (alchemy and cooking of the Forever, from Korum Radar's recipes): the client
+-- says what each one does, and /kp efeitos (or the button on the settings page) prints it, to place them in the table.
+B.FOREVER_CANDIDATES = {247755, 250349, 250350, 250328, 250348, 250351, 250329, 250339, 250340, 250341, 250330, 250331, 250332,
+    250353, 250354, 250342, 247754, 250932, 250938, 250080, 250068, 250071, 250072, 250073, 274971, 250074}
+
+local function SpellText(id)
+    if not (C_Item and C_Item.GetItemSpell) then return nil end
+    local ok, _, spellId = pcall(C_Item.GetItemSpell, id)
+    if not (ok and spellId) then return nil end
+    local f = (C_Spell and C_Spell.GetSpellDescription) or _G.GetSpellDescription
+    if not f then return nil end
+    local ok2, text = pcall(f, spellId)
+    return ok2 and text or nil
+end
+
+-- One line per item: name, level, what it does. Items the client does not know yet are asked for, and listed again later.
+function B:DescribeCandidates(ids)
+    ids = ids or B.FOREVER_CANDIDATES
+    local lines, missing = {}, 0
+    for _, id in ipairs(ids) do
+        local name, req
+        if C_Item and C_Item.GetItemInfo then
+            local ok, n, _, _, _, r = pcall(C_Item.GetItemInfo, id)
+            if ok then name, req = n, r end
+        end
+        local text = SpellText(id)
+        if not name or not text or text == "" then
+            missing = missing + 1
+            if C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, id) end
+        else
+            lines[#lines + 1] = T("c_effects_line", id, name, tostring(req or "?"), (text:gsub("\n", " ")))
+        end
+    end
+    return lines, missing
+end
+
+-- How long each effect lasts (minutes), for the number to carry; an item may say its own (dur).
+local DURATION = {pot = 60, weapon = 30, food = 15}
+
+-- What the item asks for: the client's figure, or the one written above.
+local function MinLevel(item)
+    if item.id and C_Item and C_Item.GetItemInfo then
+        local ok, name, _, _, _, req = pcall(C_Item.GetItemInfo, item.id)
+        if ok and name and type(req) == "number" then return req end
+    end
+    return item.minLevel or 0
+end
+
+-- The first of the slot's list that the level allows (or the last one, the cheapest, when none does).
+function B.Pick(list, level)
+    if not list then return nil end
+    for _, item in ipairs(list) do
+        if MinLevel(item) <= level then return item end
+    end
+    return list[#list]
+end
+
+local SLOTS = {"pot", "weapon", "food"}
+local function SlotLabel(slot) return T("slot_" .. slot) end
+local function SlotEffect(slot) return T("eff_" .. slot) end
+
+-- the names of the Well Fed aura in the client languages
+local WELL_FED = {"well fed", "bem alimentado", "bien alimentado", "satisfait", "gut gefüttert", "ben nutrito", "сытость", "포만감", "吃饱了", "餐飲"}
+
+-- ============================================================================
+-- Settings
+-- ============================================================================
+
+local function Settings()
+    local profile = QM.db and QM.db.profile
+    if not profile then return {enabled = true, warn = true, hud = true} end
+    profile.buffs = profile.buffs or {}
+    local s = profile.buffs
+    if s.enabled == nil then s.enabled = true end
+    if s.warn == nil then s.warn = true end
+    if s.hud == nil then s.hud = true end
+    return s
+end
+
+function B:IsEnabled() return Settings().enabled end
+function B:SetEnabled(on)
+    Settings().enabled = on and true or false
+    self:Refresh()
+end
+function B:WarnEnabled() return Settings().warn end
+function B:SetWarn(on) Settings().warn = on and true or false end
+
+-- ============================================================================
+-- Who and when
+-- ============================================================================
+
+local function PlayerLevel()
+    local level = UnitLevel and UnitLevel("player") or 1
+    if issecretvalue and issecretvalue(level) then return 1 end
+    return level or 1
+end
+
+-- The class key of the table: a druid is a feral or a caster (by the role the gear module reads from the talents, or the choice).
+function B:ClassKey()
+    local _, class = UnitClass("player")
+    if class ~= "DRUID" then return class end
+    local chosen = Settings().druid
+    if chosen == "feral" then return "DRUID_FERAL" end
+    if chosen == "caster" then return "DRUID_CASTER" end
+    local role
+    local Gear = QM.Gear
+    if Gear and Gear.Role then
+        local ok, r = pcall(Gear.Role, Gear)
+        role = ok and r or nil
+    end
+    -- without the guide's gear advice: the talent tree with most points (balance and restoration are casters)
+    if not role and GetNumTalentTabs and GetTalentTabInfo then
+        local best, most = nil, 0
+        for tab = 1, (GetNumTalentTabs() or 0) do
+            local ok, _, _, points = pcall(GetTalentTabInfo, tab)
+            if ok and type(points) == "number" and points > most then best, most = tab, points end
+        end
+        if best == 1 or best == 3 then return "DRUID_CASTER" end
+    end
+    if role == "caster" or role == "healer" then return "DRUID_CASTER" end
+    return "DRUID_FERAL"
+end
+
+-- The bracket of a level (15, 25, 35) or nil outside the sheet.
+function B.BracketOf(level)
+    if level < B.BRACKETS[1] or level > LAST_LEVEL then return nil end
+    local found
+    for _, b in ipairs(B.BRACKETS) do
+        if level >= b then found = b end
+    end
+    return found
+end
+
+-- {bracket, classKey, pot, weapon, food} for this character now, or nil.
+function B:Plan()
+    if QM.isMoP then return nil end
+    local level = PlayerLevel()
+    local bracket = B.BracketOf(level)
+    if not bracket then return nil end
+    local key = self:ClassKey()
+    local row = B.PLAN[bracket] and B.PLAN[bracket][key]
+    if not row then return nil end
+    return {bracket = bracket, key = key, pot = B.Pick(row.pot, level), weapon = B.Pick(row.weapon, level), food = B.Pick(row.food, level),
+        options = {pot = row.pot, weapon = row.weapon, food = row.food}}
+end
+
+-- How many of an item to carry for a session: the hours set, over how long it lasts.
+function B:Recommended(slot, item)
+    local hours = tonumber(Settings().hours) or 2
+    local minutes = (item and item.dur) or DURATION[slot] or 60
+    return math.max(1, math.ceil(hours * 60 / minutes)) + self:Reserve(slot)
+end
+
+-- A spare for each death: the elixir and the food go away when the character dies (the weapon buff stays), so a few more of
+-- them are carried than the hours alone ask for (profile.buffs.reserve, 2).
+function B:Reserve(slot)
+    if slot == "weapon" then return 0 end
+    return math.max(0, tonumber(Settings().reserve) or 2)
+end
+
+-- ============================================================================
+-- The bags and the auras
+-- ============================================================================
+
+local function ItemName(item)
+    local name = item.id and C_Item and C_Item.GetItemNameByID and C_Item.GetItemNameByID(item.id)
+    if type(name) ~= "string" or name == "" then name = item.name end
+    return name
+end
+B.ItemName = ItemName
+
+local function ItemIcon(item)
+    local icon = item.id and C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(item.id)
+    return icon or "Interface\\Icons\\INV_Misc_QuestionMark"
+end
+
+-- How many of an item the bags hold; an item with no id is looked for by its English name.
+function B:Count(item)
+    if item.id then
+        local n = C_Item and C_Item.GetItemCount and C_Item.GetItemCount(item.id) or (GetItemCount and GetItemCount(item.id)) or 0
+        return tonumber(n) or 0
+    end
+    local total = 0
+    if C_Container and C_Container.GetContainerItemInfo then
+        for bag = 0, (NUM_BAG_SLOTS or 4) do
+            for slot = 1, (C_Container.GetContainerNumSlots and C_Container.GetContainerNumSlots(bag) or 0) do
+                local info = C_Container.GetContainerItemInfo(bag, slot)
+                if info and info.itemName == item.name then total = total + (info.stackCount or 1) end
+            end
+        end
+    end
+    return total
+end
+
+-- The helpful auras of the player: {name (lower), spellId, icon, expires}.
+local function PlayerAuras()
+    local out = {}
+    local function Add(name, spellId, icon, expires)
+        if issecretvalue and (issecretvalue(name) or issecretvalue(spellId) or issecretvalue(icon)) then return end
+        out[#out + 1] = {name = type(name) == "string" and name:lower() or "", spellId = spellId, icon = icon, expires = expires}
+    end
+    if C_UnitAuras and C_UnitAuras.GetAuraDataByIndex then
+        for i = 1, 40 do
+            local ok, a = pcall(C_UnitAuras.GetAuraDataByIndex, "player", i, "HELPFUL")
+            if not ok or not a then break end
+            Add(a.name, a.spellId, a.icon, a.expirationTime)
+        end
+    elseif UnitBuff then
+        for i = 1, 40 do
+            local name, icon, _, _, _, expires, _, _, _, spellId = UnitBuff("player", i)
+            if not name then break end
+            Add(name, spellId, icon, expires)
+        end
+    end
+    return out
+end
+B.PlayerAuras = PlayerAuras
+
+-- The aura an elixir gives: {name (lower), spellId, icon}, from the item's own spell and icon; nil while the game has not told yet.
+local auraOf = {}
+local function ElixirAura(item)
+    if not item.id then return nil end
+    local cached = auraOf[item.id]
+    if cached then return cached end
+    local spellName, spellId
+    if C_Item and C_Item.GetItemSpell then
+        local ok, n, id = pcall(C_Item.GetItemSpell, item.id)
+        if ok then spellName, spellId = n, id end
+    end
+    if not spellName and not spellId then
+        if C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, item.id) end
+        return nil
+    end
+    local icon = C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(item.id)
+    cached = {name = type(spellName) == "string" and spellName:lower() or "", spellId = spellId, icon = icon}
+    auraOf[item.id] = cached
+    return cached
+end
+
+local function SameAura(aura, want)
+    if want.spellId and aura.spellId == want.spellId then return true end
+    if want.name ~= "" and aura.name == want.name then return true end
+    if want.icon and aura.icon == want.icon then return true end
+    return false
+end
+
+-- Every elixir of the sheet for this class, all brackets: any of them counts as the elixir being on.
+local function ClassElixirs(key)
+    local list, seen = {}, {}
+    for _, bracket in ipairs(B.BRACKETS) do
+        local row = B.PLAN[bracket][key]
+        for _, pot in ipairs(row and row.pot or {}) do
+            if not seen[pot] then seen[pot] = true; list[#list + 1] = pot end
+        end
+    end
+    return list
+end
+
+-- The scope on the ranged weapon: the enchantment's number and the damage it adds (the game's enchantments of the scopes:
+-- 30 +1, 32 +2, 33 +3, 663 +5, 664 +7). -> enchant (0: none), damage or nil (a scope this table does not know); nil without a
+-- ranged weapon.
+local SCOPE_ENCHANT = {[30] = 1, [32] = 2, [33] = 3, [663] = 5, [664] = 7}
+B.SCOPE_ENCHANT = SCOPE_ENCHANT
+function B.RangedScope()
+    local link = GetInventoryItemLink and GetInventoryItemLink("player", 18)
+    if not link then return nil end
+    local enchant = tonumber(link:match("item:%d+:(%d*)") or "") or 0
+    return enchant, SCOPE_ENCHANT[enchant]
+end
+
+-- Is the effect of a slot on? true / false, nil when it cannot be told now.
+function B:Active(slot, plan, auras)
+    auras = auras or PlayerAuras()
+    if slot == "weapon" and plan and plan.weapon and plan.weapon.scope then
+        local link = GetInventoryItemLink and GetInventoryItemLink("player", 18)
+        if not link then return nil end                       -- no ranged weapon: nothing to tell
+        local enchant = tonumber(link:match("item:%d+:(%d*)") or "") or 0
+        return enchant > 0
+    elseif slot == "weapon" then
+        if not GetWeaponEnchantInfo then return nil end
+        local ok, hasMain = pcall(GetWeaponEnchantInfo)
+        if not ok then return nil end
+        return hasMain and true or false
+    elseif slot == "food" then
+        for _, a in ipairs(auras) do
+            for _, w in ipairs(WELL_FED) do
+                if a.name:find(w, 1, true) then return true end
+            end
+        end
+        return false
+    elseif slot == "pot" then
+        local known = false
+        for _, item in ipairs(ClassElixirs(plan.key)) do
+            local want = ElixirAura(item)
+            if want then
+                known = true
+                for _, a in ipairs(auras) do
+                    if SameAura(a, want) then return true end
+                end
+            end
+        end
+        -- any aura that is the icon of the sheet's elixir counts too; nothing to compare with: cannot tell
+        if not known then return nil end
+        return false
+    end
+    return nil
+end
+
+-- The state of the three slots: {slot = {item, count, active, expires}}.
+function B:Status(plan)
+    plan = plan or self:Plan()
+    if not plan then return nil end
+    local auras = PlayerAuras()
+    local out = {}
+    for _, slot in ipairs(SLOTS) do
+        local item = plan[slot]
+        if item then
+            local state = {slot = slot, item = item, count = self:Count(item), active = self:Active(slot, plan, auras),
+                need = self:Recommended(slot, item), options = plan.options and plan.options[slot]}
+            if item.scope then
+                -- a scope stays: one is needed only while the weapon has none, or a weaker one than the table's
+                local enchant, dmg = B.RangedScope()
+                state.applied = dmg
+                state.upgrade = state.active == true and dmg ~= nil and item.dmg ~= nil and dmg < item.dmg
+                state.need = (state.active == false or state.upgrade) and 1 or 0
+            end
+            if slot == "pot" and state.active then
+                for _, it in ipairs(ClassElixirs(plan.key)) do
+                    local want = ElixirAura(it)
+                    for _, a in ipairs(auras) do
+                        if want and SameAura(a, want) then state.expires = a.expires end
+                    end
+                end
+            end
+            out[slot] = state
+        end
+    end
+    return out
+end
+
+-- ============================================================================
+-- Where to buy
+-- ============================================================================
+
+-- The nearest point where a vendor sells the item, on this continent: {mapId, x, y, name} or nil.
+function B:VendorPoint(item)
+    if not (item and item.id and QM.DB and QM.DB.GetItem) then return nil end
+    local ok, data = pcall(QM.DB.GetItem, QM.DB, item.id)
+    local vendors = ok and data and data.vendors
+    if type(vendors) ~= "table" then return nil end
+    local best, bestDist
+    for _, npc in ipairs(vendors) do
+        local npcId = type(npc) == "table" and npc[1] or npc
+        local okL, locations = pcall(QM.DB.GetNPCSpawnLocations, QM.DB, npcId)
+        if okL and type(locations) == "table" then
+            for _, loc in ipairs(locations) do
+                local d = QM.GetDistanceToPoint and QM:GetDistanceToPoint(loc.x, loc.y, loc.mapId)
+                if d and (not bestDist or d < bestDist) then
+                    local okN, npc = pcall(QM.DB.GetNPC, QM.DB, npcId)
+                    local name = okN and npc and npc.name or nil
+                    best, bestDist = {mapId = loc.mapId, x = loc.x, y = loc.y, name = name, dist = d}, d
+                end
+            end
+        end
+    end
+    return best
+end
+
+local function Say(text) print(L["MSG_PREFIX"] .. " " .. text) end
+
+-- The purchase of a slot: the arrow to the vendor that sells it, or to the auctioneer with the item on Korum Radar's list.
+function B:Buy(slot)
+    local plan = self:Plan()
+    local item = plan and plan[slot]
+    if not item then return false end
+    local name = ItemName(item)
+    local qty = math.max(1, self:Recommended(slot, item) - self:Count(item))
+    local vendor = self:VendorPoint(item)
+    if vendor then
+        QM:SetWaypoint(0, 0, vendor.x, vendor.y, vendor.mapId, T("buy_waypoint", name), true)
+        local dist = QM.FormatDistance and QM:FormatDistance(vendor.dist, true) or T("dist_yd", vendor.dist)
+        Say(T("buy_vendor", name, vendor.name or T("vendor_nearest"), dist))
+        return true
+    end
+    local Town = QM.Townsfolk
+    local pointed = Town and Town.GoToNearest and Town:GoToNearest("auctioneer")
+    local listed = false
+    local Radar = _G.GoldRadar
+    if Radar and Radar.Buy and item.id then
+        local buy = Radar.Buy
+        local list = T("radar_list")
+        local data = buy.Data and buy:Data()
+        if data and data.lists and not data.lists[list] then data.lists[list] = {} end
+        local ok = buy.Add and buy:Add(item.id, nil, qty, list)
+        if ok then
+            listed = true
+            if buy.SetActive then buy:SetActive(list) end
+        end
+    end
+    if not QM.DB then
+        -- without Korum Leveling Guide there is no list of vendors to look in: the player is told what to buy, and where it may be
+        Say(T("buy_unknown", name, qty, listed and T("buy_ah_listed", T("radar_list")) or "."))
+        return true
+    end
+    Say(T("buy_ah", name, qty, pointed and T("buy_ah_arrow") or "", listed and T("buy_ah_listed", T("radar_list")) or "."))
+    return true
+end
+
+-- ============================================================================
+-- The warning
+-- ============================================================================
+
+local WARN_EVERY = 300            -- seconds before the same effect is told again while it stays off
+local lastWarn = {}               -- slot -> time
+local lastActive = {}             -- slot -> the last known state
+
+local function Toast(text)
+    if UIErrorsFrame and UIErrorsFrame.AddMessage then
+        pcall(UIErrorsFrame.AddMessage, UIErrorsFrame, text, 1, 0.82, 0.2, 1)
+    end
+end
+
+local function Now() return GetTime and GetTime() or 0 end
+
+-- Tells what is off. `force`: also the ones already told (login, a level-up, a death).
+function B:Warn(force)
+    if not Settings().enabled or not Settings().warn then return end
+    if InCombatLockdown and InCombatLockdown() then return end
+    if UnitIsDeadOrGhost and UnitIsDeadOrGhost("player") then return end
+    local plan = self:Plan()
+    if not plan then return end
+    local status = self:Status(plan)
+    local lines = {}
+    local now = Now()
+    for _, slot in ipairs(SLOTS) do
+        local s = status[slot]
+        if s and s.active == false then
+            local dropped = lastActive[slot] == true
+            if force or dropped or not lastWarn[slot] or now - lastWarn[slot] >= WARN_EVERY then
+                lastWarn[slot] = now
+                local name = ItemName(s.item)
+                local have = s.count > 0 and T("warn_have", s.count, s.need or 0) or T("warn_none")
+                local what = s.item.scope and T("eff_scope") or SlotEffect(slot)
+                lines[#lines + 1] = T("warn_line", what, name, have)
+            end
+        end
+        if s then lastActive[slot] = s.active end
+    end
+    for _, text in ipairs(lines) do
+        Say(text)
+        Toast(text)
+    end
+    if #lines > 0 and PlaySound and SOUNDKIT and SOUNDKIT.RAID_WARNING and Settings().sound ~= false then
+        pcall(PlaySound, SOUNDKIT.RAID_WARNING)
+    end
+end
+
+-- ============================================================================
+-- The strip
+-- ============================================================================
+
+-- Korum's colours (Kit.lua): green while the effect is on, red while it is off, grey while it cannot be told
+local KC = QM.Kit and QM.Kit.COLORS or {}
+local DESIGN = {
+    on = KC.success or {0.35, 0.85, 0.45}, off = KC.error or {0.95, 0.35, 0.35}, unknown = KC.textMuted or {0.52, 0.53, 0.58},
+    bg = KC.bgDarkest or {0.025, 0.045, 0.055}, accent = KC.accent or {0.25, 0.85, 0.80}, warn = KC.warning or {1, 0.75, 0.3},
+}
+local SIZE = 38
+local GAP, PAD = 10, 8
+
+local function Position()
+    local s = Settings()
+    return s.point
+end
+
+local function UseMacro(slot, item)
+    local id = item.id
+    if not id then return nil end
+    if slot == "weapon" and item.scope then return "/use item:" .. id .. "\n/use 18" end
+    if slot == "weapon" then return "/use item:" .. id .. "\n/use 16" end
+    return "/use item:" .. id
+end
+
+local function BuildButton(frame, index, slot)
+    local b = CreateFrame("Button", "KorumProvisionsBuff" .. slot, frame, "SecureActionButtonTemplate")
+    b:SetSize(SIZE, SIZE)
+    b:SetPoint("LEFT", frame, "LEFT", PAD + (index - 1) * (SIZE + GAP), 8)
+    b:RegisterForClicks("AnyUp", "AnyDown")
+    b.slot = slot
+    -- the state is the edge of a rounded frame around the icon (Korum's card art); a plain square where the kit is missing
+    local Kit = QM.Kit
+    if Kit and Kit.NineSlice then
+        b.ring = Kit.NineSlice(b, Kit.Icon("border"), 6, nil, nil, "OVERLAY", 2)
+        b.ring:SetColor(DESIGN.unknown[1], DESIGN.unknown[2], DESIGN.unknown[3], 1)
+        b.ringGlow = Kit.NineSlice(b, Kit.Icon("card"), 6, nil, nil, "BACKGROUND", 0)
+        b.ringGlow:SetColor(0, 0, 0, 0.35)
+    end
+    b.border = {SetColorTexture = function(_, r, g, bl, a)
+        if b.ring then b.ring:SetColor(r, g, bl, (a or 1) * 0.9) end
+    end}
+    b.icon = b:CreateTexture(nil, "ARTWORK")
+    b.icon:SetPoint("TOPLEFT", 3, -3)
+    b.icon:SetPoint("BOTTOMRIGHT", -3, 3)
+    b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    b.count = b:CreateFontString(nil, "OVERLAY")
+    b.count:SetFont((QM.GetFont and QM:GetFont()) or "Fonts\\FRIZQT__.TTF", 11, "OUTLINE")
+    -- "have/recommended" under the icon, in plain coloured words (never over the icon: the edge cut it)
+    b.count:SetPoint("TOP", b, "BOTTOM", 0, -3)
+    b.time = b:CreateFontString(nil, "OVERLAY")
+    b.time:SetFont((QM.GetFont and QM:GetFont()) or "Fonts\\FRIZQT__.TTF", 9, "OUTLINE")
+    b.time:SetPoint("BOTTOM", b, "BOTTOM", 0, 3)          -- the time left, small, on the icon
+    b:SetScript("OnEnter", function(self)
+        local s = B.status and B.status[self.slot]
+        if not s then return end
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+        GameTooltip:AddLine((s.item.scope and T("slot_scope") or SlotLabel(self.slot)) .. ": " .. ItemName(s.item), 1, 1, 1)
+        if s.item.scope then
+            GameTooltip:AddLine(T("tip_scope"), 0.7, 0.75, 0.8, true)
+            if s.upgrade then
+                GameTooltip:AddLine(T("tip_scope_upgrade", s.applied, s.item.dmg),
+                    DESIGN.warn[1], DESIGN.warn[2], DESIGN.warn[3], true)
+            elseif s.active == true and s.applied then
+                GameTooltip:AddLine(T("tip_scope_has", s.applied), 0.7, 0.75, 0.8, true)
+            elseif s.active == true then
+                GameTooltip:AddLine(T("tip_scope_unknown"), 0.7, 0.75, 0.8, true)
+            end
+        end
+        if s.active == true then
+            GameTooltip:AddLine(T("tip_on"), DESIGN.on[1], DESIGN.on[2], DESIGN.on[3])
+        elseif s.active == false then
+            GameTooltip:AddLine(T("tip_off"), DESIGN.off[1], DESIGN.off[2], DESIGN.off[3])
+        else
+            GameTooltip:AddLine(T("tip_unknown"), 0.7, 0.7, 0.7)
+        end
+        local hours = tonumber(Settings().hours) or 2
+        local spare = B:Reserve(self.slot)
+        GameTooltip:AddLine(T("tip_rec", s.need or 0, hours,
+            (s.item.dur or DURATION[self.slot] or 60), spare > 0 and T("tip_spare", spare) or "", s.count), s.count < (s.need or 0) and 1 or 0.8, s.count < (s.need or 0) and 0.55 or 0.9,
+            s.count < (s.need or 0) and 0.45 or 1, true)
+        if s.options and #s.options > 1 then
+            local others = {}
+            for _, it in ipairs(s.options) do if it ~= s.item then others[#others + 1] = ItemName(it) end end
+            if #others > 0 then GameTooltip:AddLine(T("tip_others", table.concat(others, ", ")), 0.7, 0.75, 0.8, true) end
+        end
+        if s.count > 0 then
+            GameTooltip:AddLine(T("tip_use"), 0.8, 0.9, 1)
+        else
+            GameTooltip:AddLine(T("tip_buy"), 1, 0.82, 0.2)
+        end
+        GameTooltip:AddLine(T("note"), 0.6, 0.6, 0.6, true)
+        GameTooltip:Show()
+    end)
+    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    -- the purchase is not a secure action: it runs when the click comes up and there was nothing to use
+    b:HookScript("PostClick", function(self, _, down)
+        if down then return end
+        if not self.haveItem then B:Buy(self.slot) end
+    end)
+    return b
+end
+
+function B:BuildFrame()
+    if self.frame then return self.frame end
+    local f = CreateFrame("Frame", "KorumProvisionsStrip", UIParent)
+    f:SetSize(PAD * 2 + 3 * SIZE + 2 * GAP, SIZE + PAD * 2 + 18)
+    local Kit = QM.Kit
+    if Kit and Kit.Rounded then
+        f.surface, f.outline = Kit.Rounded(f, 10, DESIGN.bg[1], DESIGN.bg[2], DESIGN.bg[3], 0.75, 0.1)
+    end
+    -- the tab is always there (to drag it and to reach the settings); the card behind the icons fades in with the mouse over it
+    local shown = 0
+    local function Look(a)
+        if f.surface then f.surface:SetColor(DESIGN.bg[1], DESIGN.bg[2], DESIGN.bg[3], 0.75 * a) end
+        if f.outline then f.outline:SetColor(1, 1, 1, 0.1 * a) end
+    end
+    f:SetScript("OnUpdate", function(self, elapsed)
+        local over = (MouseIsOver and (MouseIsOver(self) or (self.grip and MouseIsOver(self.grip)))) or self.dragging
+        local target = over and 1 or 0
+        if shown ~= target then
+            shown = target > shown and math.min(1, shown + (elapsed or 0) * 6) or math.max(0, shown - (elapsed or 0) * 3)
+            Look(shown)
+        end
+    end)
+    f.Look = Look
+    f:SetFrameStrata("MEDIUM")
+    f:SetClampedToScreen(true)
+    f:SetMovable(true)
+    local pos = Position()
+    if pos then
+        f:SetPoint(pos[1] or "TOP", UIParent, pos[1] or "TOP", pos[2] or 0, pos[3] or -120)
+    else
+        f:SetPoint("TOP", UIParent, "TOP", 0, -120)
+    end
+    -- The strip moves by its tab, never by the icons: dragging an icon used the item while it moved
+    local grip = CreateFrame("Frame", nil, f)
+    grip:SetSize(96, 18)
+    grip:SetPoint("BOTTOM", f, "TOP", 0, -2)
+    grip:EnableMouse(true)
+    grip:RegisterForDrag("LeftButton")
+    -- a right click on the tab: the settings
+    grip:SetScript("OnMouseUp", function(_, button)
+        if button == "RightButton" and QM.Options then QM.Options:Open() end
+    end)
+    -- the tab: a pill with the logo and the name, Korum's way
+    local function Paint(hover)
+        if grip.pill then grip.pill:SetColor(DESIGN.accent[1], DESIGN.accent[2], DESIGN.accent[3], hover and 0.32 or 0.16) end
+    end
+    if Kit and Kit.PillIn then grip.pill = Kit.PillIn(grip, 16, "BACKGROUND") end
+    grip.logo = grip:CreateTexture(nil, "ARTWORK")
+    grip.logo:SetSize(14, 14)
+    grip.logo:SetPoint("LEFT", 6, 0)
+    grip.logo:SetTexture(Kit and Kit.LOGO or nil)
+    grip.dots = grip:CreateFontString(nil, "OVERLAY")
+    grip.dots:SetFont((Kit and Kit.Font and Kit.Font()) or "Fonts\\FRIZQT__.TTF", 10, "")
+    grip.dots:SetPoint("LEFT", grip.logo, "RIGHT", 5, 0)
+    grip.dots:SetText(T("grip"))
+    grip.dots:SetTextColor(0.75, 0.95, 0.93)
+    Paint(false)
+    grip:SetScript("OnEnter", function(self)
+        Paint(true)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:AddLine(T("grip_drag"), 1, 1, 1)
+        GameTooltip:AddLine(T("grip_right"), 0.7, 0.7, 0.7)
+        GameTooltip:Show()
+    end)
+    grip:SetScript("OnLeave", function() Paint(false); GameTooltip:Hide() end)
+    grip:SetScript("OnDragStart", function() if not (InCombatLockdown and InCombatLockdown()) then f.dragging = true; f:StartMoving() end end)
+    grip:SetScript("OnDragStop", function()
+        f.dragging = false
+        f:StopMovingOrSizing()
+        local p, _, _, x, y = f:GetPoint()
+        Settings().point = {p, x, y}
+    end)
+    f.grip = grip
+    -- the tab is as wide as its words
+    local words = grip.dots.GetStringWidth and grip.dots:GetStringWidth() or 60
+    grip:SetWidth(6 + 14 + 5 + words + 10)
+    f.Look(0)
+    f.buttons = {}
+    for i, slot in ipairs(SLOTS) do f.buttons[slot] = BuildButton(f, i, slot) end
+    f:Hide()
+    self.frame = f
+    return f
+end
+
+local function Minutes(expires)
+    if not expires or expires <= 0 then return "" end
+    local left = expires - Now()
+    if left <= 0 then return "" end
+    if left >= 3600 then return string.format("%dh", math.floor(left / 3600)) end
+    if left >= 60 then return string.format("%dm", math.floor(left / 60)) end
+    return string.format("%ds", math.floor(left))
+end
+
+-- Draws the strip from the state; the secure part (what a click does) only out of combat.
+function B:Refresh()
+    -- in combat the auras may be hidden from addons and nothing secure can change: the strip stays as it was
+    if InCombatLockdown and InCombatLockdown() and self.frame and self.frame:IsShown() then return end
+    local plan = Settings().enabled and self:Plan() or nil
+    if not plan or not Settings().hud then
+        if self.frame then self.frame:Hide() end
+        self.status = nil
+        return
+    end
+    local f = self:BuildFrame()
+    local status = self:Status(plan)
+    self.status = status
+    local inCombat = InCombatLockdown and InCombatLockdown()
+    local shownAny = false
+    local x = 0
+    for _, slot in ipairs(SLOTS) do
+        local b = f.buttons[slot]
+        local s = status[slot]
+        if s then
+            shownAny = true
+            b:ClearAllPoints()
+            b:SetPoint("LEFT", f, "LEFT", PAD + x * (SIZE + GAP), 8)
+            x = x + 1
+            b.icon:SetTexture(ItemIcon(s.item))
+            local c = s.upgrade and DESIGN.warn or (s.active == true and DESIGN.on or (s.active == false and DESIGN.off or DESIGN.unknown))
+            b.border:SetColorTexture(c[1], c[2], c[3], 1)
+            b.icon:SetDesaturated(s.active == false)
+            b.icon:SetAlpha(s.active == false and 0.6 or 1)
+            -- what the bags hold over what a session asks for: red while short
+            b.count:SetText(string.format("%d/%d", s.count, s.need or 0))
+            local short = s.count < (s.need or 0)
+            if short then b.count:SetTextColor(1, 0.5, 0.45) else b.count:SetTextColor(0.6, 0.92, 0.66) end
+
+            b.time:SetText(Minutes(s.expires))
+            b.haveItem = s.count > 0
+            if not inCombat then
+                local macro = s.count > 0 and UseMacro(slot, s.item) or nil
+                b:SetAttribute("type", macro and "macro" or nil)
+                b:SetAttribute("macrotext", macro)
+                b.pending = nil
+            else
+                b.pending = true
+            end
+            b:Show()
+        else
+            b:Hide()
+        end
+    end
+    f:SetWidth(PAD * 2 + x * SIZE + math.max(0, x - 1) * GAP)
+    f:SetShown(shownAny)
+end
+
+-- ============================================================================
+-- Command
+-- ============================================================================
+
+local function Describe()
+    local plan = B:Plan()
+    if not plan then
+        local level = PlayerLevel()
+        Say(level < B.BRACKETS[1] and T("d_start", B.BRACKETS[1])
+            or (level > LAST_LEVEL and T("d_end", LAST_LEVEL) or T("d_none")))
+        return
+    end
+    local status = B:Status(plan)
+    Say(T("d_head", plan.bracket, plan.key))
+    for _, slot in ipairs(SLOTS) do
+        local s = status[slot]
+        if s then
+            local state = s.active == true and ("|cFF59D973" .. T("d_on") .. "|r") or (s.active == false and ("|cFFF25959" .. T("d_off") .. "|r") or "?")
+            print(T("d_line", s.item.scope and T("slot_scope") or SlotLabel(slot), ItemName(s.item), state, s.count))
+        elseif slot == "weapon" then
+            print(T("d_noweapon", SlotLabel(slot)))
+        end
+    end
+end
+
+function B:HandleCommand(arg)
+    arg = (arg or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
+    local s = Settings()
+    if arg == "on" then self:SetEnabled(true); Say(T("c_on"))
+    elseif arg == "off" then self:SetEnabled(false); Say(T("c_off"))
+    elseif arg == "warn" then s.warn = not s.warn; Say(T(s.warn and "c_warn_on" or "c_warn_off"))
+    elseif arg == "hud" then s.hud = not s.hud; self:Refresh(); Say(T(s.hud and "c_hud_on" or "c_hud_off"))
+    elseif arg == "feral" or arg == "caster" then s.druid = arg; self:Refresh(); Say(T("c_druid_" .. arg))
+    elseif arg == "efeitos" or arg == "effects" then
+        local lines, missing = B:DescribeCandidates()
+        Say(T("c_effects", #lines))
+        for _, line in ipairs(lines) do print("  " .. line) end
+        if missing > 0 then Say(T("c_effects_missing", missing)) end
+    elseif arg:match("^horas") or arg:match("^hours") then
+        local h = tonumber(arg:match("(%d+)"))
+        if h and h >= 1 and h <= 12 then s.hours = h; self:Refresh(); Say(T("c_hours", h)) end
+    elseif arg == "reset" then s.point = nil; if self.frame then self.frame:ClearAllPoints(); self.frame:SetPoint("TOP", UIParent, "TOP", 0, -120) end
+    else
+        self:Refresh()
+        Describe()
+        self:Warn(true)
+    end
+end
+
+-- ============================================================================
+-- Events
+-- ============================================================================
+
+function QM:InitializeBuffs()
+    if B.events or type(CreateFrame) ~= "function" or QM.isMoP then return end
+    local frame = CreateFrame("Frame")
+    for _, event in ipairs({"PLAYER_ENTERING_WORLD", "PLAYER_LEVEL_UP", "UNIT_AURA", "BAG_UPDATE_DELAYED", "PLAYER_REGEN_ENABLED",
+        "PLAYER_ALIVE", "PLAYER_UNGHOST", "UNIT_INVENTORY_CHANGED", "GET_ITEM_INFO_RECEIVED", "PLAYER_TALENT_UPDATE"}) do
+        pcall(frame.RegisterEvent, frame, event)
+    end
+    local pending
+    local function Later(force)
+        -- the events come in bursts: one look a moment after the last
+        pending = pending or force
+        if B.scheduled then return end
+        B.scheduled = true
+        C_Timer.After(0.6, function()
+            B.scheduled = false
+            local f = pending
+            pending = nil
+            B:Refresh()
+            B:Warn(f)
+        end)
+    end
+    frame:SetScript("OnEvent", function(_, event, unit)
+        if event == "UNIT_AURA" and unit ~= "player" then return end
+        if event == "UNIT_INVENTORY_CHANGED" and unit ~= "player" then return end
+        if event == "PLAYER_ENTERING_WORLD" then
+            C_Timer.After(5, function() B:Refresh(); B:Warn(true) end)
+        elseif event == "PLAYER_LEVEL_UP" then
+            C_Timer.After(2, function() B:Refresh(); B:Warn(true) end)
+        elseif event == "PLAYER_ALIVE" or event == "PLAYER_UNGHOST" then
+            C_Timer.After(3, function() B:Refresh(); B:Warn(true) end)
+        elseif event == "PLAYER_REGEN_ENABLED" then
+            C_Timer.After(1, function() B:Refresh(); B:Warn(false) end)
+        else
+            Later(false)
+        end
+    end)
+    -- the times on the icons move and an effect may end with no event the module hears: a slow tick
+    local acc = 0
+    frame:SetScript("OnUpdate", function(_, elapsed)
+        acc = acc + (elapsed or 0)
+        if acc < 10 then return end
+        acc = 0
+        if B.status then B:Refresh(); B:Warn(false) end
+    end)
+    B.events = frame
+end

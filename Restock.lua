@@ -1,0 +1,320 @@
+--[[
+    Korum Provisions - restock at the merchant
+    ------------------------------------------
+    (Moved from Korum Leveling Guide's Modules/Bags.lua on 26/11.)
+
+    A button under the merchant window tops drinks, food and ammunition up to the amounts this character asked for, and any item
+    set with /kp restock <item> <n>. It buys the best of each kind the merchant has for the level (the highest level that can be
+    used, then the dearest), whole stacks, within the money and the merchant's stock. Nothing is bought without the click.
+
+    Per character (KorumProvisionsCharDB.restock): drink, food, ammo, items = {[itemId] = n}. The amounts are on the settings page
+    (Options.lua) too.
+]]
+
+local addonName, KP = ...
+KP.Restock = KP.Restock or {}
+local R = KP.Restock
+
+local FIRST_BAG, LAST_BAG = 0, 4
+
+local function Say(text) KP:Say(text) end
+
+-- ----------------------------------------------------------------------------
+-- Client
+-- ----------------------------------------------------------------------------
+local function NumSlots(bag)
+    local fn = (C_Container and C_Container.GetContainerNumSlots) or _G.GetContainerNumSlots
+    if not fn then return 0 end
+    local ok, n = pcall(fn, bag)
+    return (ok and tonumber(n)) or 0
+end
+
+local function SlotInfo(bag, slot)
+    if C_Container and C_Container.GetContainerItemInfo then
+        local ok, info = pcall(C_Container.GetContainerItemInfo, bag, slot)
+        if not ok or type(info) ~= "table" then return nil end
+        return {id = info.itemID, count = info.stackCount or 1, link = info.hyperlink}
+    end
+    return nil
+end
+
+local function ItemInfo(item)
+    local fn = (C_Item and C_Item.GetItemInfo) or _G.GetItemInfo
+    if not fn then return nil end
+    local ok, name, link, quality, _, minLevel, _, _, stack, equipLoc, icon, price, classID, subClassID = pcall(fn, item)
+    if not ok or not name then return nil end
+    return {name = name, link = link, quality = quality, minLevel = minLevel or 0, stack = stack, equipLoc = equipLoc,
+        icon = icon, price = price or 0, classID = classID, subClassID = subClassID}
+end
+
+local function ItemCount(id)
+    local f = (C_Item and C_Item.GetItemCount) or _G.GetItemCount
+    if not f then return 0 end
+    local ok, n = pcall(f, id, false)
+    return (ok and tonumber(n)) or 0
+end
+
+local function ItemName(id)
+    local name = C_Item and C_Item.GetItemNameByID and C_Item.GetItemNameByID(id)
+    if type(name) == "string" and name ~= "" then return name end
+    return "item " .. tostring(id)
+end
+
+local function IdOf(link)
+    if type(link) == "number" then return link end
+    return type(link) == "string" and tonumber(link:match("item:(%d+)")) or nil
+end
+
+function R.Wants()
+    local char = KP.db.char
+    char.restock = char.restock or {}
+    local w = char.restock
+    w.items = w.items or {}
+    return w
+end
+
+-- ----------------------------------------------------------------------------
+-- What is what
+-- ----------------------------------------------------------------------------
+local function SpellName(id)
+    if C_Spell and C_Spell.GetSpellName then
+        local ok, name = pcall(C_Spell.GetSpellName, id)
+        if ok and name then return name end
+    end
+    if _G.GetSpellInfo then
+        local ok, name = pcall(_G.GetSpellInfo, id)
+        if ok and name then return name end
+    end
+    return nil
+end
+
+local function UseSpellName(id)
+    if not (C_Item and C_Item.GetItemSpell) then return nil end
+    local ok, name = pcall(C_Item.GetItemSpell, id)
+    return ok and name or nil
+end
+
+-- The ammunition subclass the ranged weapon fires: 2 arrows (bow, crossbow), 3 bullets (gun); nil: none.
+function R.AmmoFor(weaponSubClass)
+    if weaponSubClass == 2 or weaponSubClass == 18 then return 2 end
+    if weaponSubClass == 3 then return 3 end
+    return nil
+end
+
+-- What kind a consumable is: "drink" | "food" | "ammo" | nil.
+function R:KindOf(id, info, ammoSub)
+    info = info or ItemInfo(id)
+    if not info then return nil end
+    if info.classID == 6 and ammoSub and info.subClassID == ammoSub then return "ammo" end
+    local spell = UseSpellName(id)
+    if spell then
+        if spell == (self.drinkName or SpellName(430)) then return "drink" end
+        if spell == (self.foodName or SpellName(433)) then return "food" end
+    end
+    return nil
+end
+
+-- The best of the merchant's goods of a kind for this level: the highest level the character may use, then the dearest.
+-- candidates: {index, id, minLevel, price, usable}
+function R.PickBest(candidates, level)
+    local best
+    for _, c in ipairs(candidates) do
+        if c.usable ~= false and (c.minLevel or 0) <= level then
+            if not best or (c.minLevel or 0) > (best.minLevel or 0)
+                or ((c.minLevel or 0) == (best.minLevel or 0) and (c.price or 0) > (best.price or 0)) then
+                best = c
+            end
+        end
+    end
+    return best
+end
+
+-- The purchases for `need` items of a good: {count per call, ...}. perBuy: items one purchase gives (a stack sold together),
+-- maxStack: most items one call may buy (when perBuy is 1), price per purchase, money, available (-1: no limit).
+function R.PlanPurchase(need, perBuy, maxStack, price, money, available)
+    local calls = {}
+    if need <= 0 then return calls end
+    perBuy = math.max(1, perBuy or 1)
+    local purchases = math.ceil(need / perBuy)
+    if available and available >= 0 then purchases = math.min(purchases, available) end
+    if price and price > 0 and money then purchases = math.min(purchases, math.floor(money / price)) end
+    if purchases <= 0 then return calls end
+    if perBuy > 1 then
+        for _ = 1, purchases do calls[#calls + 1] = 1 end
+    else
+        local chunk = math.max(1, maxStack or 20)
+        local left = purchases
+        while left > 0 do
+            local n = math.min(chunk, left)
+            calls[#calls + 1] = n
+            left = left - n
+        end
+    end
+    return calls
+end
+
+local function MerchantGoods()
+    local goods = {}
+    local n = _G.GetMerchantNumItems and _G.GetMerchantNumItems() or 0
+    for i = 1, n do
+        local link = _G.GetMerchantItemLink and _G.GetMerchantItemLink(i)
+        local id = IdOf(link) or (_G.GetMerchantItemID and _G.GetMerchantItemID(i))
+        if id then
+            local price, perBuy, available, usable, extended
+            if C_MerchantFrame and C_MerchantFrame.GetItemInfo then
+                local ok, info = pcall(C_MerchantFrame.GetItemInfo, i)
+                if ok and type(info) == "table" then
+                    price, perBuy, available, usable, extended = info.price, info.stackCount, info.numAvailable, info.isUsable, info.hasExtendedCost
+                end
+            end
+            if price == nil and _G.GetMerchantItemInfo then
+                local ok, _, _, p, q, a, _, u, e = pcall(_G.GetMerchantItemInfo, i)
+                if ok then price, perBuy, available, usable, extended = p, q, a, u, e end
+            end
+            local info = ItemInfo(link or id)
+            if not extended then
+                goods[#goods + 1] = {index = i, id = id, link = link, price = price or 0, perBuy = perBuy or 1,
+                    available = available or -1, usable = usable, minLevel = info and info.minLevel or 0, info = info,
+                    maxStack = _G.GetMerchantItemMaxStack and _G.GetMerchantItemMaxStack(i) or 20}
+            end
+        end
+    end
+    return goods
+end
+
+local function AmmoSub()
+    local link = GetInventoryItemLink and GetInventoryItemLink("player", 18)
+    local info = link and ItemInfo(link)
+    if not (info and info.classID == 2) then return nil end
+    return R.AmmoFor(info.subClassID)
+end
+
+-- How many of a kind the bags hold.
+function R:CountKind(kind, ammoSub)
+    local total = 0
+    for bag = FIRST_BAG, LAST_BAG do
+        for slot = 1, NumSlots(bag) do
+            local item = SlotInfo(bag, slot)
+            if item and item.id and self:KindOf(item.id, nil, ammoSub) == kind then total = total + (item.count or 1) end
+        end
+    end
+    return total
+end
+
+function R:Restock()
+    if not (_G.MerchantFrame and _G.MerchantFrame:IsShown()) then return end
+    local wants = R.Wants()
+    local level = UnitLevel and UnitLevel("player") or 1
+    local ammoSub = AmmoSub()
+    local goods = MerchantGoods()
+    local money = _G.GetMoney and _G.GetMoney() or 0
+    local bought = {}
+    local function Buy(good, need)
+        local calls = R.PlanPurchase(need, good.perBuy, good.maxStack, good.price, money, good.available)
+        local got = 0
+        for _, n in ipairs(calls) do
+            if good.perBuy > 1 then pcall(_G.BuyMerchantItem, good.index) else pcall(_G.BuyMerchantItem, good.index, n) end
+            got = got + n * good.perBuy
+            money = money - (good.price or 0) * n
+        end
+        if got > 0 then bought[#bought + 1] = string.format("%d %s", got, good.link or ItemName(good.id)) end
+    end
+    for _, kind in ipairs({"drink", "food", "ammo"}) do
+        local want = tonumber(wants[kind]) or 0
+        if want > 0 and (kind ~= "ammo" or ammoSub) then
+            local candidates = {}
+            for _, g in ipairs(goods) do
+                if self:KindOf(g.id, g.info, ammoSub) == kind then candidates[#candidates + 1] = g end
+            end
+            local best = R.PickBest(candidates, level)
+            if best then Buy(best, want - self:CountKind(kind, ammoSub)) end
+        end
+    end
+    for id, want in pairs(wants.items) do
+        for _, g in ipairs(goods) do
+            if g.id == id then Buy(g, (tonumber(want) or 0) - ItemCount(id)) end
+        end
+    end
+    -- the elixir, the stone and the food of the leveling table, up to the number a session asks for
+    local Buffs = KP.Buffs
+    local buffsOn = not (KP.db.profile.buffs and KP.db.profile.buffs.restockBuffs == false)
+    local plan = buffsOn and Buffs and Buffs.Plan and Buffs:Plan()
+    if plan then
+        for _, slot in ipairs({"pot", "weapon", "food"}) do
+            local item = plan[slot]
+            if item and item.id and not wants.items[item.id] then
+                for _, g in ipairs(goods) do
+                    if g.id == item.id then Buy(g, Buffs:Recommended(slot, item) - ItemCount(item.id)) end
+                end
+            end
+        end
+    end
+    if #bought > 0 then Say(KP.T("r_done", table.concat(bought, ", ")))
+    else Say(KP.T("r_nothing")) end
+end
+
+-- ----------------------------------------------------------------------------
+-- The button under the merchant window
+-- ----------------------------------------------------------------------------
+function R:BuildButton()
+    if self.button or not _G.MerchantFrame then return self.button end
+    local b = KP.Kit.Button(_G.MerchantFrame, 120, 24, KP.T("r_button"), function() R:Restock() end)
+    b:SetAccent(true)
+    _G.KorumProvisionsRestock = b
+    b:SetPoint("TOPLEFT", _G.MerchantFrame, "BOTTOMLEFT", 4, -2)
+    b:HookScript("OnEnter", function(self)
+        local w = R.Wants()
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+        GameTooltip:AddLine(KP.T("r_tip_title"), 1, 1, 1)
+        GameTooltip:AddLine(KP.T("r_tip_amounts", tonumber(w.drink) or 0, tonumber(w.food) or 0,
+            tonumber(w.ammo) or 0), 0.8, 0.9, 1)
+        for id, n in pairs(w.items) do GameTooltip:AddLine(string.format("%s: %d", ItemName(id), n), 0.8, 0.9, 1) end
+        GameTooltip:AddLine(KP.T("r_tip_hint"), 0.6, 0.6, 0.6, true)
+        GameTooltip:Show()
+    end)
+    b:HookScript("OnLeave", function() GameTooltip:Hide() end)
+    self.button = b
+    return b
+end
+
+-- ----------------------------------------------------------------------------
+-- Command
+-- ----------------------------------------------------------------------------
+local KIND_WORDS = {bebida = "drink", agua = "drink", ["água"] = "drink", drink = "drink", water = "drink",
+    comida = "food", food = "food", municao = "ammo", ["munição"] = "ammo", ammo = "ammo", flechas = "ammo", balas = "ammo"}
+R.KIND_WORDS = KIND_WORDS
+
+function R:HandleCommand(arg)
+    arg = (arg or ""):gsub("^%s+", ""):gsub("%s+$", "")
+    local w = R.Wants()
+    if arg == "" then
+        Say(KP.T("r_show", tonumber(w.drink) or 0, tonumber(w.food) or 0, tonumber(w.ammo) or 0))
+        for id, n in pairs(w.items) do print(string.format("  %s: %d", ItemName(id), n)) end
+        Say(KP.T("r_usage"))
+        return
+    end
+    local what, n = arg:match("^(.-)%s+(%d+)$")
+    n = tonumber(n)
+    if not (what and n) then Say(KP.T("r_usage_short")); return end
+    local kind = KIND_WORDS[what:lower()]
+    if kind then
+        w[kind] = n
+        Say(KP.T("r_set", what, n))
+        return
+    end
+    local id = IdOf(what) or tonumber(what)
+    if not id then Say(KP.T("r_unknown")); return end
+    w.items[id] = n > 0 and n or nil
+    Say(n > 0 and KP.T("r_set", ItemName(id), n) or KP.T("r_removed", ItemName(id)))
+end
+
+function KP:InitializeRestock()
+    if R.events or type(CreateFrame) ~= "function" then return end
+    local f = CreateFrame("Frame")
+    f:RegisterEvent("MERCHANT_SHOW")
+    f:SetScript("OnEvent", function()
+        local b = R:BuildButton()
+        if b then b:Show() end
+    end)
+    R.events = f
+end

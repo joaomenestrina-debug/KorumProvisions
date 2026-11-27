@@ -1,0 +1,170 @@
+--[[
+    Korum Provisions - the settings page
+
+    One page in the game's settings (Options > AddOns > Korum Provisions), also opened by /kp opcoes and by a right click on the
+    tab of the strip. Korum's look: a header with the logo, and cards with an upper-case title (Kit.lua).
+
+        Buffs do leveling      on, warning, icons, sound
+        Quantidades            hours of play per session (what "have/recommended" counts on), the druid's table, the Forever list
+        Reabastecer            drink, food, ammunition, and whether the buffs of the table are bought too
+]]
+
+local addonName, KP = ...
+local Kit = KP.Kit
+local C = Kit.COLORS
+local O = {}
+KP.Options = O
+
+local WIDTH = 600
+local T = KP.T
+
+local function Buffs() return KP.Buffs end
+local function S()
+    local p = KP.db.profile
+    p.buffs = p.buffs or {}
+    return p.buffs
+end
+local function W() return KP.Restock and KP.Restock.Wants() or {} end
+local function Redraw() if Buffs() then Buffs():Refresh() end end
+
+function O:Build()
+    if self.panel then return self.panel end
+    local p = CreateFrame("Frame")
+    p.name = "Korum Provisions"
+    local scroll = CreateFrame("ScrollFrame", nil, p)
+    scroll:SetPoint("TOPLEFT", 0, -4)
+    scroll:SetPoint("BOTTOMRIGHT", -16, 4)
+    local content = CreateFrame("Frame", nil, scroll)
+    content:SetSize(WIDTH + 30, 900)
+    scroll:SetScrollChild(content)
+    local bar = Kit.ScrollBar(scroll, 5)
+    local outer = p
+    p = content
+    local syncs = {}
+    local function Keep(row) syncs[#syncs + 1] = row end
+
+    -- the header: the logo, the name, one line of what it is
+    local logo = p:CreateTexture(nil, "ARTWORK")
+    logo:SetSize(28, 28)
+    logo:SetPoint("TOPLEFT", 14, -12)
+    logo:SetTexture(Kit.LOGO)
+    local title = Kit.Text(p, 18, C.textWhite)
+    title:SetPoint("LEFT", logo, "RIGHT", 10, 1)
+    title:SetText("|cff40d9ceKorum|r Provisions")
+    local sub = Kit.Text(p, 11, C.textGray)
+    sub:SetPoint("TOPLEFT", 16, -48)
+    sub:SetWidth(WIDTH)
+    sub:SetWordWrap(true)
+    sub:SetText(T("o_sub"))
+
+    local y = -76
+    -- Buffs do leveling
+    local card, rowY
+    card, y = Kit.Card(p, y, WIDTH, T("o_card_buffs"), 4 * 42)
+    rowY = 0
+    local row
+    row, rowY = Kit.Toggle(card.content, rowY, T("o_on"), T("o_onD"),
+        function() return S().enabled ~= false end, function(v) if Buffs() then Buffs():SetEnabled(v) else S().enabled = v end end)
+    Keep(row)
+    row, rowY = Kit.Toggle(card.content, rowY, T("o_warn"), T("o_warnD"),
+        function() return S().warn ~= false end, function(v) S().warn = v and true or false end)
+    Keep(row)
+    row, rowY = Kit.Toggle(card.content, rowY, T("o_hud"), T("o_hudD"),
+        function() return S().hud ~= false end, function(v) S().hud = v and true or false; Redraw() end)
+    Keep(row)
+    row, rowY = Kit.Toggle(card.content, rowY, T("o_sound"), T("o_soundD"),
+        function() return S().sound ~= false end, function(v) S().sound = v and true or false end)
+    Keep(row)
+
+    -- Quantidades
+    card, y = Kit.Card(p, y, WIDTH, T("o_card_amounts"), 16 + 34 + 18 + 34 + 22 + 34 + 34)
+    rowY = 0
+    local hoursLabel = Kit.Text(card.content, 11, C.textWhite)
+    hoursLabel:SetPoint("TOPLEFT", 0, rowY)
+    hoursLabel:SetText(T("o_hours"))
+    rowY = rowY - 18
+    local seg
+    seg, rowY = Kit.Segmented(card.content, rowY, {
+        {label = "1 h", value = 1}, {label = "2 h", value = 2}, {label = "3 h", value = 3}, {label = "4 h", value = 4}, {label = "6 h", value = 6},
+    }, function() return tonumber(S().hours) or 2 end, function(v) S().hours = v; Redraw() end)
+    Keep(seg)
+    local spareLabel = Kit.Text(card.content, 11, C.textWhite)
+    spareLabel:SetPoint("TOPLEFT", 0, rowY)
+    spareLabel:SetText(T("o_spare"))
+    rowY = rowY - 18
+    seg, rowY = Kit.Segmented(card.content, rowY, {
+        {label = T("o_spare_none"), value = 0}, {label = "+1", value = 1}, {label = "+2", value = 2}, {label = "+3", value = 3},
+    }, function() return tonumber(S().reserve) or 2 end, function(v) S().reserve = v; Redraw() end)
+    Keep(seg)
+    local druidLabel = Kit.Text(card.content, 11, C.textWhite)
+    druidLabel:SetPoint("TOPLEFT", 0, rowY)
+    druidLabel:SetText(T("o_druid"))
+    rowY = rowY - 18
+    seg, rowY = Kit.Segmented(card.content, rowY, {
+        {label = T("o_druid_auto"), value = "auto"}, {label = T("o_druid_feral"), value = "feral"}, {label = T("o_druid_caster"), value = "caster"},
+    }, function() return S().druid or "auto" end, function(v) S().druid = (v ~= "auto") and v or nil; Redraw() end)
+    Keep(seg)
+    local list = Kit.Button(card.content, 330, 26, T("o_effects"), function()
+        if SlashCmdList and SlashCmdList.KORUMPROVISIONS then SlashCmdList.KORUMPROVISIONS("effects") end
+    end)
+    list:SetPoint("TOPLEFT", 0, rowY)
+
+    -- Reabastecer
+    card, y = Kit.Card(p, y, WIDTH, T("o_card_restock"), 22 + 3 * 34 + 42)
+    rowY = 0
+    local note = Kit.Text(card.content, 10, C.textMuted)
+    note:SetPoint("TOPLEFT", 0, rowY)
+    note:SetWidth(WIDTH - 24)
+    note:SetWordWrap(true)
+    note:SetText(T("o_restock_note"))
+    rowY = rowY - 22
+    for _, k in ipairs({{"drink", T("o_drink"), 5}, {"food", T("o_food"), 5}, {"ammo", T("o_ammo"), 200}}) do
+        row, rowY = Kit.NumberRow(card.content, rowY, k[2], function() return tonumber(W()[k[1]]) or 0 end, function(n) W()[k[1]] = n end, k[3])
+        Keep(row)
+    end
+    row, rowY = Kit.Toggle(card.content, rowY, T("o_restock_buffs"), T("o_restock_buffsD"),
+        function() return S().restockBuffs ~= false end, function(v) S().restockBuffs = v and true or false end)
+    Keep(row)
+
+    -- Idioma
+    card, y = Kit.Card(p, y, WIDTH, T("o_card_lang"), 34 + 18 + 30)
+    rowY = 0
+    seg, rowY = Kit.Segmented(card.content, rowY, {
+        {label = T("o_lang_auto"), value = "auto"}, {label = T("o_lang_en"), value = "en"}, {label = T("o_lang_pt"), value = "pt"},
+    }, function() return KP.db.profile.lang or "auto" end, function(v) KP.db.profile.lang = (v ~= "auto") and v or nil end)
+    Keep(seg)
+    local langNote = Kit.Text(card.content, 10, C.textMuted)
+    langNote:SetPoint("TOPLEFT", 0, rowY + 2)
+    langNote:SetText(T("o_lang_note"))
+    local reload = Kit.Button(card.content, 140, 24, T("o_reload"), function() if ReloadUI then ReloadUI() end end)
+    reload:SetPoint("LEFT", langNote, "RIGHT", 12, 0)
+
+    content:SetHeight(-y + 16)
+    outer:SetScript("OnShow", function()
+        for _, r in ipairs(syncs) do if r.Sync then r:Sync() end end
+        if bar and bar.Refresh then bar:Refresh() end
+    end)
+    self.panel = outer
+    return outer
+end
+
+function O:Register()
+    local p = self:Build()
+    if Settings and Settings.RegisterCanvasLayoutCategory and Settings.RegisterAddOnCategory then
+        local category = Settings.RegisterCanvasLayoutCategory(p, p.name)
+        Settings.RegisterAddOnCategory(category)
+        self.category = category
+    elseif InterfaceOptions_AddCategory then
+        InterfaceOptions_AddCategory(p)
+    end
+end
+
+function O:Open()
+    if not self.panel then self:Register() end
+    if Settings and Settings.OpenToCategory and self.category then
+        local id = self.category.GetID and self.category:GetID() or self.category.ID
+        pcall(Settings.OpenToCategory, id)
+    elseif InterfaceOptionsFrame_OpenToCategory and self.panel then
+        InterfaceOptionsFrame_OpenToCategory(self.panel)
+    end
+end

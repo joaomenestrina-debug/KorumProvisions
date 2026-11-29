@@ -465,10 +465,11 @@ function B:Plan(tableOnly)
     if not row then return nil end
     local plan = {bracket = bracket, key = key, pot = B.Pick(row.pot, level), weapon = B.Pick(row.weapon, level), food = B.Pick(row.food, level),
         potion = B.Pick(B.HEALING, level),
-        options = {pot = row.pot, weapon = row.weapon, food = row.food, potion = B.HEALING}, custom = {}, lists = {}}
+        options = {pot = row.pot, weapon = row.weapon, food = row.food, potion = B.HEALING}, custom = {}, lists = {}, picks = {}}
     -- the pet's food: a hunter's, while the game tells the pet's happiness
     local _, class = UnitClass("player")
     if class == "HUNTER" and self:PetHappiness() then plan.petfood = PET_NONE end
+    for _, slot in ipairs(SLOTS) do plan.picks[slot] = plan[slot] end
     if not tableOnly then
         for _, slot in ipairs(SLOTS) do
             local list = (slot ~= "petfood" or plan.petfood) and self:CustomItems(slot) or nil
@@ -683,6 +684,7 @@ function B:Status(plan)
             local state = {slot = slot, item = item, count = count, active = self:Active(slot, plan, auras),
                 need = self:Recommended(slot, item), options = plan.options and plan.options[slot],
                 custom = plan.custom and plan.custom[slot] or nil, list = plan.lists and plan.lists[slot] or nil,
+                tablePick = plan.picks and plan.picks[slot] or nil,
                 stockOnly = slot == "potion" or nil}
             if item.scope then
                 -- a scope stays: one is needed only while the weapon has none, or a weaker one than the table's
@@ -810,7 +812,8 @@ function B:Warn(force)
             if force or dropped or not lastWarn[slot] or now - lastWarn[slot] >= WARN_EVERY then
                 lastWarn[slot] = now
                 local name = ItemName(s.item)
-                local have = s.count > 0 and T("warn_have", s.count, s.need or 0) or T("warn_none")
+                local have = s.item.none and T("warn_pet_choose")
+                    or (s.count > 0 and T("warn_have", s.count, s.need or 0) or T("warn_none"))
                 local what = s.item.scope and T("eff_scope") or SlotEffect(slot)
                 lines[#lines + 1] = T("warn_line", what, name, have)
             end
@@ -939,9 +942,10 @@ local function BuildButton(frame, index, slot)
                 for _, it in ipairs(s.list) do names[#names + 1] = ItemName(it) end
                 GameTooltip:AddLine(T("tip_list", table.concat(names, ", ")), 0.7, 0.75, 0.8, true)
             end
-            local suggested = {}
-            for _, it in ipairs(s.options or {}) do if it ~= s.item then suggested[#suggested + 1] = ItemName(it) end end
-            if #suggested > 0 then GameTooltip:AddLine(T("tip_table", table.concat(suggested, ", ")), 0.7, 0.75, 0.8, true) end
+            local pick = s.tablePick
+            if pick and not pick.none and pick ~= s.item then
+                GameTooltip:AddLine(T("tip_table", ItemName(pick)), 0.7, 0.75, 0.8, true)
+            end
         elseif s.options and #s.options > 1 then
             local others = {}
             for _, it in ipairs(s.options) do if it ~= s.item then others[#others + 1] = ItemName(it) end end
@@ -1059,8 +1063,9 @@ end
 
 -- Draws the strip from the state; the secure part (what a click does) only out of combat.
 function B:Refresh()
-    -- in combat the auras may be hidden from addons and nothing secure can change: the strip stays as it was
-    if InCombatLockdown and InCombatLockdown() and self.frame and self.frame:IsShown() then return end
+    -- in combat the auras may be hidden from addons and nothing secure can change (the icons are secure buttons, and showing,
+    -- hiding or moving them is blocked): the strip stays as it was, and is drawn again when the fight ends
+    if InCombatLockdown and InCombatLockdown() then return end
     local plan = Settings().enabled and self:Plan() or nil
     if not plan or not Settings().hud then
         if self.frame then self.frame:Hide() end
@@ -1089,8 +1094,9 @@ function B:Refresh()
             local off = s.active == false
             if s.stockOnly then
                 -- the potion: green with enough, amber while short, red with none
-                c = s.count == 0 and DESIGN.off or (short and DESIGN.warn or DESIGN.on)
-                off = s.count == 0
+                local none = s.count == 0 and (s.need or 0) > 0
+                c = none and DESIGN.off or (short and DESIGN.warn or DESIGN.on)
+                off = none
             end
             b.border:SetColorTexture(c[1], c[2], c[3], 1)
             b.icon:SetDesaturated(off)
@@ -1136,6 +1142,7 @@ local function Describe()
         local s = status[slot]
         if s then
             local state = s.active == true and ("|cFF59D973" .. T("d_on") .. "|r") or (s.active == false and ("|cFFF25959" .. T("d_off") .. "|r") or "?")
+            if s.stockOnly then state = string.format("%d/%d", s.count, s.need or 0) end
             print(T("d_line", s.item.scope and T("slot_scope") or SlotLabel(slot), ItemName(s.item), state, s.count))
         elseif slot == "weapon" and B:SlotShown("weapon") then
             print(T("d_noweapon", SlotLabel(slot)))

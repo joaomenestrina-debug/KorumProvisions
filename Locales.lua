@@ -30,6 +30,7 @@ L.en = {
     -- the warning
     warn_have = "you have %d of %d recommended",
     warn_none = "none in the bags: click the icon to see where to buy it",
+    warn_pet_choose = "choose it on the settings page: click the icon",
     warn_line = "Effect off: %s (%s; %s).",
     -- the tooltip of an icon
     tip_scope = "It stays on the ranged weapon for good (until another scope). Click with it in the bags to apply it.",
@@ -127,7 +128,7 @@ L.en = {
     o_restock_note = "The Restock button, under the merchant window, buys up to these amounts (0: does not buy; with Shift "
         .. "the + and the - go 10 times further).",
     o_drink = "Drink", o_food = "Food", o_ammo = "Ammo (hunter)",
-    o_restock_buffs = "Also buy the leveling buffs", o_restock_buffsD = "Elixir, stone and food of your table, up to the recommended amount",
+    o_restock_buffs = "Also buy the leveling buffs", o_restock_buffsD = "What the strip shows (elixir, weapon buff, food, potion, pet food), up to the recommended amount",
     o_card_lang = "Language",
     o_lang_auto = "Game's language", o_lang_en = "English", o_lang_pt = "Português",
     o_lang_note = "The new language shows after a /reload.",
@@ -151,6 +152,7 @@ L.pt = {
     buy_ah_listed = ". Adicionei à lista \"%s\" do Korum Radar.",
     warn_have = "você tem %d de %d recomendados",
     warn_none = "não tem na bolsa: clique no ícone para saber onde comprar",
+    warn_pet_choose = "escolha na página de opções: clique no ícone",
     warn_line = "Efeito inativo: %s (%s; %s).",
     tip_scope = "Fica na arma à distância para sempre (até outra mira). Clique com ela na bolsa para aplicar.",
     tip_scope_upgrade = "Sua mira dá +%d de dano; esta dá +%d. Vale trocar.",
@@ -243,7 +245,7 @@ L.pt = {
     o_restock_note = "O botão Reabastecer, embaixo da janela do vendedor, compra até estas quantidades (0: não compra; com "
         .. "Shift o + e o - andam 10 vezes mais).",
     o_drink = "Bebida", o_food = "Comida", o_ammo = "Munição (caçador)",
-    o_restock_buffs = "Comprar também os buffs do leveling", o_restock_buffsD = "Elixir, pedra e comida da sua tabela, até a quantidade recomendada",
+    o_restock_buffs = "Comprar também os buffs do leveling", o_restock_buffsD = "O que a faixa mostra (elixir, buff de arma, comida, poção, comida do pet), até a quantidade recomendada",
     o_card_lang = "Idioma",
     o_lang_auto = "Idioma do jogo", o_lang_en = "English", o_lang_pt = "Português",
     o_lang_note = "O novo idioma aparece depois de um /reload.",

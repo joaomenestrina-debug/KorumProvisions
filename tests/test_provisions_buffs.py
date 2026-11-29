@@ -305,6 +305,28 @@ class BuffsTest(unittest.TestCase):
         self.assertFalse(self.lua.eval("KorumProvisionsBuffweapon:IsShown()"))     # on, and enough in the bags
         self.assertTrue(self.lua.eval("KorumProvisionsBuffpot:IsShown()"))           # off
 
+    def test_the_strip_is_never_touched_in_combat(self):
+        self.lua.execute("QM.db.profile.buffs = {onlyMissing = true}; WEAPON = true; BAGS[2871] = 4; BAGS[2454] = 9; BAGS[5480] = 12")
+        self.lua.execute("AURAS = {{name = 'x', spellId = 9000, icon = 1}, {name = 'Well Fed', spellId = 2, icon = 2}}")
+        self.call(self.B, "Refresh")
+        self.assertFalse(self.lua.eval("KorumProvisionsStrip:IsShown()"))          # all on: nothing to show
+        self.lua.execute("COMBAT = true; AURAS = {}")
+        self.call(self.B, "Refresh")
+        self.assertFalse(self.lua.eval("KorumProvisionsStrip:IsShown()"))          # an effect ends in a fight: wait
+        self.lua.execute("COMBAT = false")
+        self.call(self.B, "Refresh")
+        self.assertTrue(self.lua.eval("KorumProvisionsStrip:IsShown()"))
+
+    def test_a_potion_none_asked_for_is_not_red(self):
+        self.lua.execute("QM.db.profile.buffs = {potions = 0}")
+        self.call(self.B, "SetSlotShown", "potion", True)
+        self.lua.execute("KorumProvisionsBuffpotion.icon.SetDesaturated = function(self, v) self._desat = v end")
+        self.call(self.B, "Refresh")
+        self.assertEqual(self.lua.eval("KorumProvisionsBuffpotion.icon._desat"), False)
+        self.lua.execute("QM.db.profile.buffs.potions = 5")
+        self.call(self.B, "Refresh")
+        self.assertEqual(self.lua.eval("KorumProvisionsBuffpotion.icon._desat"), True)   # 0 of 5: red
+
     # ------------------------------------------------------------------ the warning
     def test_the_warning_names_what_is_off_and_what_is_in_the_bags(self):
         self.lua.execute("BAGS[2454] = 3")

@@ -126,7 +126,8 @@ function O:Build()
     local ROW = 50
     local _, class = UnitClass and UnitClass("player")
     local slots = {"pot", "weapon", "food", "potion"}
-    if class == "HUNTER" then slots[#slots + 1] = "petfood" end
+    -- the pet's food only where the game tells the pet's happiness (without it the slot could never show)
+    if class == "HUNTER" and GetPetHappiness then slots[#slots + 1] = "petfood" end
     card, y = Kit.Card(p, y, WIDTH, T("o_card_items"), 22 + #slots * ROW)
     rowY = 0
     local itemsNote = Kit.Text(card.content, 10, C.textMuted)

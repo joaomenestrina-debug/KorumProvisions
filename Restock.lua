@@ -240,28 +240,25 @@ function R:Restock(auto)
     -- slot with a list of the player's counts them all and buys the first of the list this merchant sells
     local Buffs = KP.Buffs
     local buffsOn = not (KP.db.profile.buffs and KP.db.profile.buffs.restockBuffs == false)
+    -- the amounts are the strip's own (Status: "have/recommended"; a scope is one, and only while the weapon needs it); an item
+    -- that also has an amount of its own on the restock list is left to that amount
     local plan = buffsOn and Buffs and Buffs.Plan and Buffs:Plan()
-    if plan then
+    local status = plan and Buffs.Status and Buffs:Status(plan)
+    if status then
         for _, slot in ipairs(Buffs.SLOTS or {"pot", "weapon", "food"}) do
-            local item = plan[slot]
-            local list = plan.lists and plan.lists[slot] or {item}
-            if item and item.id and not item.scope then
-                local have = 0
-                for _, it in ipairs(list) do if it.id then have = have + ItemCount(it.id) end end
+            local s = status[slot]
+            local list = s and (s.list or {s.item}) or {}
+            local listed = false
+            for _, it in ipairs(list) do if it.id and wants.items[it.id] then listed = true end end
+            if s and s.item.id and not listed then
                 local done = false
                 for _, it in ipairs(list) do
-                    if not done and it.id and not wants.items[it.id] then
-                        for _, g in ipairs(goods) do
-                            if not done and g.id == it.id then
-                                Buy(g, Buffs:Recommended(slot, item) - have)
-                                done = true
-                            end
+                    for _, g in ipairs(goods) do
+                        if not done and it.id and g.id == it.id then
+                            Buy(g, (s.need or 0) - (s.count or 0))
+                            done = true
                         end
                     end
-                end
-            elseif item and item.id and item.scope and not wants.items[item.id] then
-                for _, g in ipairs(goods) do
-                    if g.id == item.id then Buy(g, Buffs:Recommended(slot, item) - ItemCount(item.id)) end
                 end
             end
         end

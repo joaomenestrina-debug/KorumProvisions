@@ -5,6 +5,7 @@
 ## Author: Korum
 ## Version: 1.0.0
 ## Category: Korum
+## X-Curse-Project-ID: 1840099
 ## IconTexture: Interface\AddOns\KorumProvisions\Media\logo
 ## SavedVariables: KorumProvisionsDB
 ## SavedVariablesPerCharacter: KorumProvisionsCharDB

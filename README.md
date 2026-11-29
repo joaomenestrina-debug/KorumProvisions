@@ -81,6 +81,4 @@ Play: from level 15 the strip shows up by itself.
 
 Copyright (c) 2026 Korum. All rights reserved. See LICENSE.
 
-*The pictures show the addon's own strip, buttons and texts; the item icons in them are drawn for the page.*
-
 *Korum Provisions is a fan project and is not affiliated with or endorsed by Blizzard Entertainment.*

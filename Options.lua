@@ -57,7 +57,8 @@ function O:Build()
     sub:SetWordWrap(true)
     sub:SetText(T("o_sub"))
 
-    local y = -76
+    -- the cards start under the line of what it is, however many lines it takes
+    local y = -48 - math.max(14, math.ceil(sub.GetStringHeight and sub:GetStringHeight() or 14)) - 14
     -- Buffs do leveling
     local card, rowY
     card, y = Kit.Card(p, y, WIDTH, T("o_card_buffs"), 4 * 42)

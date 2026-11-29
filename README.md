@@ -50,6 +50,12 @@ table, and again every few minutes while it stays off. The warning and its sound
 And the food of your level for each of them, from the 5% experience of Well Fed to the stat foods of the end of the
 leveling. Each slot lists the other good options in its tooltip.
 
+## Your own items
+
+Rather carry something else? Drag an item from your bags onto its slot on the settings page, and the strip uses it at
+every level: the count, the warning, the click and the Restock button follow it. **Default** puts back the table's
+item. Each character keeps its own.
+
 ## Hunters: the scope of their level
 
 ![Hunter scope](docs/images/3-hunter-scope.png)
@@ -69,8 +75,8 @@ sells for your level), and the **leveling buffs of your table** up to the recomm
 ![Settings](docs/images/settings-en.png)
 
 **Options > AddOns > Korum Provisions**, `/kp options`, or a right click on the tab of the strip: switches for the strip,
-the warning and its sound, the hours of play, the spare for deaths, the druid's table, the restock amounts and the
-language.
+the warning and its sound, the hours of play, the spare for deaths, the druid's table, your own items, the restock
+amounts and the language.
 
 ## How to start
 

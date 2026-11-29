@@ -179,6 +179,61 @@ class BuffsTest(unittest.TestCase):
         self.lua.execute("SPELLS = {}")
         self.assertIsNone(self.active("pot"))
 
+    # ------------------------------------------------------------------ the player's own items
+    def test_an_item_of_the_players_takes_the_slot_until_put_back(self):
+        self.lua.execute("SPELLS[9999] = {'Frasco Próprio', 8888}; ICONS[9999] = 333")
+        ok, msg = self.call(self.B, "SetCustom", "pot", 9999)
+        self.assertTrue(ok)
+        self.assertIn("item9999", msg)
+        p = self.plan()
+        self.assertEqual(p.pot.id, 9999)
+        self.assertTrue(p.custom.pot)
+        self.assertEqual(self.call(self.B, "Plan", True).pot.id, 2454)               # the table's, for the settings page
+        self.assertEqual(self.lua.eval("QM.db.char.custom.pot.id"), 9999)           # kept per character
+        # its aura is the elixir being on; the table's elixirs still count too
+        self.assertFalse(self.active("pot"))
+        self.lua.execute("AURAS = {{name = 'x', spellId = 8888, icon = 1}}")
+        self.assertTrue(self.active("pot"))
+        # at another level it stays
+        self.lua.execute("LEVEL = 50")
+        self.assertEqual(self.plan().pot.id, 9999)
+        ok, msg = self.call(self.B, "SetCustom", "pot", None)
+        self.assertTrue(ok)
+        self.assertEqual(self.plan().pot.id, 9206)                                   # back to the table: Giants
+
+    def test_an_item_with_no_use_is_refused(self):
+        ok, msg = self.call(self.B, "SetCustom", "food", 1234)                       # known to the game, no spell
+        self.assertFalse(ok)
+        self.assertIn("item1234", msg)
+        self.assertIsNone(self.call(self.B, "CustomItem", "food"))
+
+    def test_an_item_of_the_table_keeps_what_the_table_knows(self):
+        self.lua.execute("CLASS = 'HUNTER'; LEVEL = 30; SPELLS[10546] = {'Mira', 1}")
+        self.call(self.B, "SetCustom", "weapon", 10546)
+        item = self.plan().weapon
+        self.assertTrue(item.scope)
+        self.assertEqual(item.dmg, 5)
+
+    def test_a_food_of_the_players_is_on_by_its_own_aura(self):
+        self.lua.execute("SPELLS[7777] = {'Pão Doce', 6666}")
+        self.call(self.B, "SetCustom", "food", 7777)
+        self.assertFalse(self.active("food"))
+        self.lua.execute("AURAS = {{name = 'pão doce', spellId = 6666, icon = 1}}")
+        self.assertTrue(self.active("food"))
+
+    def test_the_tooltip_says_it_is_the_players_and_what_the_table_suggests(self):
+        self.lua.execute("""
+            SPELLS[9999] = {'Frasco', 8888}
+            LINES = {}
+            GameTooltip.AddLine = function(_, t) LINES[#LINES + 1] = t end
+        """)
+        self.call(self.B, "SetCustom", "pot", 9999)
+        self.call(self.B, "Refresh")
+        self.lua.execute("local b = KorumProvisionsBuffpot; b._scripts.OnEnter(b)")
+        lines = [self.lua.eval(f"LINES[{i}]") for i in range(1, self.lua.eval("#LINES") + 1)]
+        self.assertIn("Sua escolha (página de opções).", lines)
+        self.assertIn("A tabela sugere: item2454", lines)
+
     # ------------------------------------------------------------------ the warning
     def test_the_warning_names_what_is_off_and_what_is_in_the_bags(self):
         self.lua.execute("BAGS[2454] = 3")

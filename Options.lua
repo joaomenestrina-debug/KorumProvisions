@@ -6,6 +6,7 @@
 
         Buffs do leveling      on, warning, icons, sound
         Quantidades            hours of play per session (what "have/recommended" counts on), the druid's table, the Forever list
+        Seus itens             an item of the player's in a slot instead of the table's: dropped from the bags on its square
         Reabastecer            drink, food, ammunition, and whether the buffs of the table are bought too
 ]]
 
@@ -109,6 +110,95 @@ function O:Build()
         if SlashCmdList and SlashCmdList.KORUMPROVISIONS then SlashCmdList.KORUMPROVISIONS("effects") end
     end)
     list:SetPoint("TOPLEFT", 0, rowY)
+
+    -- Seus itens: a square per slot with the item in use; an item dropped on it (or clicked with it on the cursor) takes the slot
+    local ROW = 46
+    card, y = Kit.Card(p, y, WIDTH, T("o_card_items"), 22 + 3 * ROW)
+    rowY = 0
+    local itemsNote = Kit.Text(card.content, 10, C.textMuted)
+    itemsNote:SetPoint("TOPLEFT", 0, rowY)
+    itemsNote:SetWidth(WIDTH - 24)
+    itemsNote:SetWordWrap(true)
+    itemsNote:SetText(T("o_items_note"))
+    local extra = math.max(0, math.ceil((itemsNote.GetStringHeight and itemsNote:GetStringHeight() or 12) - 13))
+    rowY = rowY - 22 - extra
+    card:SetHeight(card:GetHeight() + extra)
+    y = y - extra
+    self.items = {}
+    for _, slot in ipairs({"pot", "weapon", "food"}) do
+        local r = CreateFrame("Frame", nil, card.content)
+        r:SetSize(WIDTH - 24, ROW - 6)
+        r:SetPoint("TOPLEFT", 0, rowY)
+        local square = CreateFrame("Button", nil, r)
+        square:SetSize(36, 36)
+        square:SetPoint("LEFT", 0, 0)
+        square.surface, square.outline = Kit.Rounded(square, 6, 0, 0, 0, 0.35, 0.2)
+        square.icon = square:CreateTexture(nil, "ARTWORK")
+        square.icon:SetPoint("TOPLEFT", 3, -3)
+        square.icon:SetPoint("BOTTOMRIGHT", -3, 3)
+        square.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        local default = Kit.Button(r, 100, 24, T("o_items_default"), function()
+            local _, msg = Buffs() and Buffs():SetCustom(slot, nil)
+            if msg then KP:Say(msg) end
+            r:Sync()
+        end)
+        default:SetPoint("RIGHT", r, "RIGHT", 0, 0)
+        local label = Kit.Text(r, 11, C.textWhite)
+        label:SetPoint("TOPLEFT", square, "TOPRIGHT", 12, -2)
+        label:SetText(T("slot_" .. slot))
+        local what = Kit.Text(r, 10, C.textGray)
+        what:SetPoint("TOPLEFT", label, "BOTTOMLEFT", 0, -3)
+        what:SetPoint("RIGHT", default, "LEFT", -12, 0)
+        what:SetWordWrap(true)
+        function r:Sync()
+            local B = Buffs()
+            local own = B and B:CustomItem(slot)
+            local plan = B and B:Plan(true)
+            local item = own or (plan and plan[slot])
+            local icon = item and item.id and C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(item.id)
+            square.icon:SetTexture(icon or "Interface\\Icons\\INV_Misc_QuestionMark")
+            local name = item and B.ItemName(item)
+            if own then
+                what:SetText(T("o_items_mine", name))
+                square.outline:SetColor(C.accent[1], C.accent[2], C.accent[3], 0.8)
+            elseif item then
+                what:SetText(T("o_items_table", name))
+                square.outline:SetColor(1, 1, 1, 0.2)
+            else
+                what:SetText(T("o_items_none"))
+                square.outline:SetColor(1, 1, 1, 0.2)
+            end
+            default:SetEnabledState(own ~= nil)
+        end
+        -- the item on the cursor goes into the slot
+        local function Take()
+            if not (GetCursorInfo and Buffs()) then return end
+            local kind, id = GetCursorInfo()
+            if kind ~= "item" or not id then return end
+            if ClearCursor then ClearCursor() end
+            local _, msg = Buffs():SetCustom(slot, id)
+            if msg then KP:Say(msg) end
+            r:Sync()
+        end
+        r.Take, r.what, r.square = Take, what, square
+        square:SetScript("OnReceiveDrag", Take)
+        square:SetScript("OnClick", Take)
+        square:SetScript("OnEnter", function(self)
+            square.surface:SetColor(C.accent[1], C.accent[2], C.accent[3], 0.25)
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:AddLine(T("slot_" .. slot), 1, 1, 1)
+            GameTooltip:AddLine(T("o_items_drop"), 0.7, 0.75, 0.8, true)
+            GameTooltip:Show()
+        end)
+        square:SetScript("OnLeave", function()
+            square.surface:SetColor(0, 0, 0, 0.35)
+            GameTooltip:Hide()
+        end)
+        r:Sync()
+        Keep(r)
+        self.items[slot] = r
+        rowY = rowY - ROW
+    end
 
     -- Reabastecer
     card, y = Kit.Card(p, y, WIDTH, T("o_card_restock"), 22 + 3 * 34 + 42)

@@ -30,6 +30,10 @@
     An effect is known from the player's auras (the item's own spell, its icon, or "Well Fed" for food) and from the weapon's
     enchantment. When the module cannot tell which aura an elixir gives (its data not loaded yet) it does not warn.
 
+    The player's own items: a slot may take an item of the player's instead of the table's (char.custom = {pot = {id, name},
+    weapon = ..., food = ...}, per character), chosen on the settings page by dropping it from the bags; it stays at every level
+    until put back to the table's. An item of the table keeps what the table knows of it (a scope stays a scope).
+
     Settings (profile.buffs): enabled, warn, hud, sound, point {p, x, y}, druid ("feral" | "caster"). On the screen: the settings page
     (Options.lua; a right click on the strip's tab opens it). /kp [on|off|warn|hud|feral|caster|reset]
 ]]
@@ -266,6 +270,61 @@ function B:WarnEnabled() return Settings().warn end
 function B:SetWarn(on) Settings().warn = on and true or false end
 
 -- ============================================================================
+-- The player's own items
+-- ============================================================================
+
+local function Custom()
+    local db = QM.db
+    if not db then return {} end
+    db.char = db.char or {}
+    db.char.custom = db.char.custom or {}
+    return db.char.custom
+end
+
+local byId, mine = nil, {}
+-- The item of an id: the table's own entry when the table has it, else one made for it (kept, so the same item is the same table).
+local function ItemById(id, name)
+    if not byId then
+        byId = {}
+        for _, it in pairs(ITEM) do byId[it.id] = it end
+    end
+    if byId[id] then return byId[id] end
+    mine[id] = mine[id] or {id = id, name = name or ("item:" .. id), mine = true}
+    return mine[id]
+end
+
+-- The player's item for a slot, or nil (the table's).
+function B:CustomItem(slot)
+    local c = Custom()[slot]
+    local id = type(c) == "table" and tonumber(c.id) or tonumber(c)
+    if not id then return nil end
+    return ItemById(id, type(c) == "table" and c.name or nil)
+end
+
+-- Puts an item of the player's in a slot (nil: back to the table's). -> true, or false and why (the words to show).
+function B:SetCustom(slot, id)
+    if slot ~= "pot" and slot ~= "weapon" and slot ~= "food" then return false end
+    if not id then
+        Custom()[slot] = nil
+        self:Refresh()
+        return true, T("c_custom_reset", T("slot_" .. slot))
+    end
+    id = tonumber(id)
+    if not id then return false end
+    local name = C_Item and C_Item.GetItemNameByID and C_Item.GetItemNameByID(id)
+    if type(name) ~= "string" or name == "" then name = nil end
+    -- an item the game knows and that has no use is not a provision (one the game has not told about yet is taken as it is)
+    if name and C_Item and C_Item.GetItemSpell then
+        local ok, spellName, spellId = pcall(C_Item.GetItemSpell, id)
+        if ok and not spellName and not spellId then return false, T("c_custom_nouse", name) end
+    end
+    Custom()[slot] = {id = id, name = name}
+    if mine[id] and name then mine[id].name = name end
+    self:Refresh()
+    return true, T("c_custom_set", T("slot_" .. slot), name or ("item:" .. id))
+end
+
+-- ============================================================================
 -- Who and when
 -- ============================================================================
 
@@ -311,8 +370,8 @@ function B.BracketOf(level)
     return found
 end
 
--- {bracket, classKey, pot, weapon, food} for this character now, or nil.
-function B:Plan()
+-- {bracket, classKey, pot, weapon, food} for this character now, or nil. `tableOnly`: without the player's own items.
+function B:Plan(tableOnly)
     if QM.isMoP then return nil end
     local level = PlayerLevel()
     local bracket = B.BracketOf(level)
@@ -320,8 +379,15 @@ function B:Plan()
     local key = self:ClassKey()
     local row = B.PLAN[bracket] and B.PLAN[bracket][key]
     if not row then return nil end
-    return {bracket = bracket, key = key, pot = B.Pick(row.pot, level), weapon = B.Pick(row.weapon, level), food = B.Pick(row.food, level),
-        options = {pot = row.pot, weapon = row.weapon, food = row.food}}
+    local plan = {bracket = bracket, key = key, pot = B.Pick(row.pot, level), weapon = B.Pick(row.weapon, level), food = B.Pick(row.food, level),
+        options = {pot = row.pot, weapon = row.weapon, food = row.food}, custom = {}}
+    if not tableOnly then
+        for _, slot in ipairs({"pot", "weapon", "food"}) do
+            local item = self:CustomItem(slot)
+            if item then plan[slot], plan.custom[slot] = item, true end
+        end
+    end
+    return plan
 end
 
 -- How many of an item to carry for a session: the hours set, over how long it lasts.
@@ -424,9 +490,11 @@ local function SameAura(aura, want)
     return false
 end
 
--- Every elixir of the sheet for this class, all brackets: any of them counts as the elixir being on.
+-- Every elixir of the sheet for this class, all brackets, and the player's own: any of them counts as the elixir being on.
 local function ClassElixirs(key)
     local list, seen = {}, {}
+    local own = B:CustomItem("pot")
+    if own then seen[own] = true; list[1] = own end
     for _, bracket in ipairs(B.BRACKETS) do
         local row = B.PLAN[bracket][key]
         for _, pot in ipairs(row and row.pot or {}) do
@@ -467,6 +535,13 @@ function B:Active(slot, plan, auras)
                 if a.name:find(w, 1, true) then return true end
             end
         end
+        -- a food of the player's that gives an aura of its own (not Well Fed)
+        local own = plan and plan.custom and plan.custom.food and ElixirAura(plan.food)
+        if own then
+            for _, a in ipairs(auras) do
+                if SameAura(a, own) then return true end
+            end
+        end
         return false
     elseif slot == "pot" then
         local known = false
@@ -496,7 +571,8 @@ function B:Status(plan)
         local item = plan[slot]
         if item then
             local state = {slot = slot, item = item, count = self:Count(item), active = self:Active(slot, plan, auras),
-                need = self:Recommended(slot, item), options = plan.options and plan.options[slot]}
+                need = self:Recommended(slot, item), options = plan.options and plan.options[slot],
+                custom = plan.custom and plan.custom[slot] or nil}
             if item.scope then
                 -- a scope stays: one is needed only while the weapon has none, or a weaker one than the table's
                 local enchant, dmg = B.RangedScope()
@@ -723,7 +799,12 @@ local function BuildButton(frame, index, slot)
                 (s.item.dur or DURATION[self.slot] or 60), spare > 0 and T("tip_spare", spare) or "", s.count),
                 s.count < (s.need or 0) and 1 or 0.8, s.count < (s.need or 0) and 0.55 or 0.9, s.count < (s.need or 0) and 0.45 or 1, true)
         end
-        if s.options and #s.options > 1 then
+        if s.custom then
+            GameTooltip:AddLine(T("tip_custom"), DESIGN.accent[1], DESIGN.accent[2], DESIGN.accent[3], true)
+            local suggested = {}
+            for _, it in ipairs(s.options or {}) do if it ~= s.item then suggested[#suggested + 1] = ItemName(it) end end
+            if #suggested > 0 then GameTooltip:AddLine(T("tip_table", table.concat(suggested, ", ")), 0.7, 0.75, 0.8, true) end
+        elseif s.options and #s.options > 1 then
             local others = {}
             for _, it in ipairs(s.options) do if it ~= s.item then others[#others + 1] = ItemName(it) end end
             if #others > 0 then GameTooltip:AddLine(T("tip_others", table.concat(others, ", ")), 0.7, 0.75, 0.8, true) end

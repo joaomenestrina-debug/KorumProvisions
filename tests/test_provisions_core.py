@@ -50,6 +50,24 @@ class ProvisionsCore(unittest.TestCase):
         self.assertIsNotNone(self.lua.eval("SlashCmdList.KORUMPROVISIONS"))
         self.assertIsNotNone(self.lua.eval("KorumProvisions.Options.panel"))          # the settings page was built
 
+    def test_an_item_dropped_on_a_square_of_the_settings_takes_the_slot(self):
+        self.load(False)
+        self.lua.execute("""
+            C_Item = {GetItemNameByID = function(id) return 'Meu Elixir' end, GetItemSpell = function() return 'x', 1 end,
+                      GetItemIconByID = function() return 99 end, GetItemCount = function() return 0 end}
+            CURSOR = {'item', 9999}
+            GetCursorInfo = function() return CURSOR[1], CURSOR[2] end
+            ClearCursor = function() CURSOR = {} end
+        """)
+        row = "KorumProvisions.Options.items.pot"
+        self.lua.execute("KorumProvisions.Buffs:SetCustom('pot', nil)")
+        # the square takes the item on the cursor
+        self.lua.execute(f"{row}.Take()")
+        self.assertEqual(self.lua.eval("KorumProvisionsCharDB.custom.pot.id"), 9999)
+        self.assertEqual(self.lua.eval("CURSOR[1]"), None)
+        self.lua.execute(f"{row}:Sync()")
+        self.assertEqual(self.lua.eval(f"{row}.what._text"), "Meu Elixir (seu)")
+
     def test_the_language_follows_the_game_or_the_choice(self):
         self.load(False)
         self.assertEqual(self.lua.eval("NS.T('r_button')"), "Reabastecer")           # ptBR client

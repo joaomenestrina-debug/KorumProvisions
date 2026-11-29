@@ -714,9 +714,15 @@ local function BuildButton(frame, index, slot)
         end
         local hours = tonumber(Settings().hours) or 2
         local spare = B:Reserve(self.slot)
-        GameTooltip:AddLine(T("tip_rec", s.need or 0, hours,
-            (s.item.dur or DURATION[self.slot] or 60), spare > 0 and T("tip_spare", spare) or "", s.count), s.count < (s.need or 0) and 1 or 0.8, s.count < (s.need or 0) and 0.55 or 0.9,
-            s.count < (s.need or 0) and 0.45 or 1, true)
+        if s.item.scope then
+            -- a scope does not run out: one, and only while the weapon needs it
+            GameTooltip:AddLine(T("tip_rec_scope", s.need or 0, s.count), s.count < (s.need or 0) and 1 or 0.8,
+                s.count < (s.need or 0) and 0.55 or 0.9, s.count < (s.need or 0) and 0.45 or 1, true)
+        else
+            GameTooltip:AddLine(T("tip_rec", s.need or 0, hours,
+                (s.item.dur or DURATION[self.slot] or 60), spare > 0 and T("tip_spare", spare) or "", s.count),
+                s.count < (s.need or 0) and 1 or 0.8, s.count < (s.need or 0) and 0.55 or 0.9, s.count < (s.need or 0) and 0.45 or 1, true)
+        end
         if s.options and #s.options > 1 then
             local others = {}
             for _, it in ipairs(s.options) do if it ~= s.item then others[#others + 1] = ItemName(it) end end

@@ -7,6 +7,7 @@ ignore:
   - tests
   - ferramentas
   - arquivo
+  - docs
   - README.md
   - CHANGELOG.md
   - LICENSE

@@ -1,27 +1,86 @@
+![Korum Provisions](docs/images/1-strip.png)
+
 # Korum Provisions
 
 **Never level on an empty stomach.**
 
-The elixir, the weapon buff and the food worth carrying while leveling on **WoW Forever**, for your class and level,
-with how many to take, a warning when one runs out, and a **Restock** button at the merchant.
+The elixir, the weapon buff and the food worth carrying while leveling on **WoW Forever**, for your class and your
+level, with how many to take for your session, a warning when one runs out, and a **Restock** button at the merchant.
 
-- **A strip of three icons** - elixir, weapon buff and food of your level (15 to 60) and class. The edge is green while
-  the effect is on and red while it is off; under each icon, "have/recommended" (5/10) turns red when you are short.
-- **One click** uses the item (a stone or an oil goes on the main hand) or, without it in the bags, says where to buy it.
-- **How many to carry** - enough for the hours you play in a session, by how long each one lasts, plus a spare for each
-  death (the elixir and the food go away when you die).
-- **Hunters** get the scope of their level: the addon reads the scope on the ranged weapon and asks for a better one.
-- **Druids** get the feral or the caster table, by their talents or by choice.
-- **The warning** - on the screen and in the chat, out of combat, when an effect ends, after a death and every few minutes.
-- **Restock** - a button under the merchant window buys drink, food and ammo up to the amounts you choose, and the
-  buffs of your table too.
+*English and Brazilian Portuguese. It needs no other addon.*
 
-## The settings
+---
 
-Options > AddOns > Korum Provisions, `/kp options`, or a right click on the tab of the strip.
+## The strip
 
-`/kp` lists the buffs of your level. `/kp restock` shows the restock amounts.
+Three icons, always at hand: the **elixir**, the **weapon buff** and the **food** of your level (15 to 60) and class.
 
-English and Brazilian Portuguese. Works on its own; with Korum Leveling Guide it also points the arrow to the vendor.
+- The edge of each icon is **green** while the effect is on and **red** while it is off.
+- Under each icon, **have/recommended** (3/10) turns red while you are short of what your session needs.
+- The time left of the effect shows on the icon.
+- **One click** uses the item: the elixir is drunk, the food is eaten, a stone or an oil goes on your main hand.
+- Not in the bags? The click says what to buy and how many.
+- Move it by its tab; a right click on the tab opens the settings.
+
+## How many to carry
+
+Enough for the hours you play in a session (1 to 6, your choice), by how long each one lasts: an elixir an hour, a
+stone or an oil half an hour, the food a quarter of an hour. And a **spare for each death**: the elixir and the food go
+away when you die, the weapon buff does not.
+
+## A warning when an effect runs out
+
+![The warning](docs/images/2-warning.png)
+
+On the screen and in the chat, out of combat: when an effect ends, after a death, at login, on a level-up into a new
+table, and again every few minutes while it stays off. The warning and its sound can each be switched off.
+
+## Every class
+
+| Class | Elixir | Weapon |
+|---|---|---|
+| Warrior, Paladin, Shaman | Strength (up to Giants) | Sharpening stone or weightstone |
+| Rogue | Agility (up to the Mongoose) | Sharpening stone |
+| Hunter | Agility (up to the Mongoose) | **Scope** on the ranged weapon |
+| Mage, Priest, Warlock | Arcane (up to Greater Arcane) | Wizard oil |
+| Druid | Feral or caster table, by your talents or by your choice | |
+
+And the food of your level for each of them, from the 5% experience of Well Fed to the stat foods of the end of the
+leveling. Each slot lists the other good options in its tooltip.
+
+## Hunters: the scope of their level
+
+![Hunter scope](docs/images/3-hunter-scope.png)
+
+The addon reads the scope already on your bow or gun. A weaker one than your level's turns the icon **yellow** and
+the tooltip tells you how much better the new one is.
+
+## Restock at the merchant
+
+![Restock](docs/images/4-restock.png)
+
+A button under the merchant window buys **drink, food and ammo** up to the amounts you choose (the best the merchant
+sells for your level), and the **leveling buffs of your table** up to the recommended amount.
+
+## Everything on one page
+
+![Settings](docs/images/settings-en.png)
+
+**Options > AddOns > Korum Provisions**, `/kp options`, or a right click on the tab of the strip: switches for the strip,
+the warning and its sound, the hours of play, the spare for deaths, the druid's table, the restock amounts and the
+language.
+
+## How to start
+
+Play: from level 15 the strip shows up by itself.
+
+- `/kp` lists the buffs of your level in the chat.
+- `/kp restock` shows the restock amounts.
+
+---
 
 Copyright (c) 2026 Korum. All rights reserved. See LICENSE.
+
+*The pictures show the addon's own strip, buttons and texts; the item icons in them are drawn for the page.*
+
+*Korum Provisions is a fan project and is not affiliated with or endorsed by Blizzard Entertainment.*

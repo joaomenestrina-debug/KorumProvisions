@@ -128,7 +128,18 @@ L.en = {
     o_restock_note = "The Restock button, under the merchant window, buys up to these amounts (0: does not buy; with Shift "
         .. "the + and the - go 10 times further).",
     o_drink = "Drink", o_food = "Food", o_ammo = "Ammo (hunter)",
-    o_restock_buffs = "Also buy the leveling buffs", o_restock_buffsD = "What the strip shows (elixir, weapon buff, food, potion, pet food), up to the recommended amount",
+    ah_button = "What's missing",
+    ah_tip_title = "Korum Provisions: to buy at the Auction House",
+    ah_tip_radar = "A click puts them on the \"%s\" list of Korum Radar (its Buy page), and says them in the chat.",
+    ah_tip_alone = "A click says them in the chat. With Korum Radar they also go on its \"%s\" shopping list.",
+    ah_none = "Nothing missing: the strip has what your session asks for.",
+    ah_head = "To buy at the Auction House:",
+    ah_sent = "%d items on the \"%s\" list of Korum Radar: %s.",
+    o_card_ah = "At the Auction House",
+    o_ah_note = "Elixirs, weapon buffs, potions and leveling foods are not sold by merchants: they are bought at the Auction "
+        .. "House. A button by its window lists what the strip is short of; with Korum Radar it also fills the Radar's "
+        .. "shopping list, where they are bought.",
+    o_ah_fill = "Fill Korum Radar's list when the Auction House opens", o_ah_fillD = "The list follows what is missing, no click needed",
     o_card_lang = "Language",
     o_lang_auto = "Game's language", o_lang_en = "English", o_lang_pt = "Português",
     o_lang_note = "The new language shows after a /reload.",
@@ -245,7 +256,18 @@ L.pt = {
     o_restock_note = "O botão Reabastecer, embaixo da janela do vendedor, compra até estas quantidades (0: não compra; com "
         .. "Shift o + e o - andam 10 vezes mais).",
     o_drink = "Bebida", o_food = "Comida", o_ammo = "Munição (caçador)",
-    o_restock_buffs = "Comprar também os buffs do leveling", o_restock_buffsD = "O que a faixa mostra (elixir, buff de arma, comida, poção, comida do pet), até a quantidade recomendada",
+    ah_button = "O que falta",
+    ah_tip_title = "Korum Provisions: comprar no leilão",
+    ah_tip_radar = "O clique põe tudo na lista \"%s\" do Korum Radar (a página Comprar dele) e diz no chat.",
+    ah_tip_alone = "O clique diz no chat. Com o Korum Radar, vai também para a lista de compras \"%s\" dele.",
+    ah_none = "Não falta nada: a faixa tem o que a sua sessão pede.",
+    ah_head = "Para comprar no leilão:",
+    ah_sent = "%d itens na lista \"%s\" do Korum Radar: %s.",
+    o_card_ah = "No leilão",
+    o_ah_note = "Elixires, buffs de arma, poções e as comidas do leveling não são vendidos em vendedor: são comprados no "
+        .. "leilão. Um botão junto da janela dele lista o que falta na faixa; com o Korum Radar, preenche também a lista "
+        .. "de compras do Radar, onde eles são comprados.",
+    o_ah_fill = "Preencher a lista do Korum Radar ao abrir o leilão", o_ah_fillD = "A lista acompanha o que falta, sem clique",
     o_card_lang = "Idioma",
     o_lang_auto = "Idioma do jogo", o_lang_en = "English", o_lang_pt = "Português",
     o_lang_note = "O novo idioma aparece depois de um /reload.",

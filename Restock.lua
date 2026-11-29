@@ -236,33 +236,8 @@ function R:Restock(auto)
             if g.id == id then Buy(g, (tonumber(want) or 0) - ItemCount(id)) end
         end
     end
-    -- the elixir, the stone, the food (and the potion, the pet's food) of the strip, up to the number a session asks for; a
-    -- slot with a list of the player's counts them all and buys the first of the list this merchant sells
-    local Buffs = KP.Buffs
-    local buffsOn = not (KP.db.profile.buffs and KP.db.profile.buffs.restockBuffs == false)
-    -- the amounts are the strip's own (Status: "have/recommended"; a scope is one, and only while the weapon needs it); an item
-    -- that also has an amount of its own on the restock list is left to that amount
-    local plan = buffsOn and Buffs and Buffs.Plan and Buffs:Plan()
-    local status = plan and Buffs.Status and Buffs:Status(plan)
-    if status then
-        for _, slot in ipairs(Buffs.SLOTS or {"pot", "weapon", "food"}) do
-            local s = status[slot]
-            local list = s and (s.list or {s.item}) or {}
-            local listed = false
-            for _, it in ipairs(list) do if it.id and wants.items[it.id] then listed = true end end
-            if s and s.item.id and not listed then
-                local done = false
-                for _, it in ipairs(list) do
-                    for _, g in ipairs(goods) do
-                        if not done and it.id and g.id == it.id then
-                            Buy(g, (s.need or 0) - (s.count or 0))
-                            done = true
-                        end
-                    end
-                end
-            end
-        end
-    end
+    -- the elixirs, stones, oils, potions and leveling foods of the strip are not sold by merchants: they are bought at the
+    -- Auction House (the button by its window, below)
     if #bought > 0 then Say(KP.T("r_done", table.concat(bought, ", ")))
     elseif not auto then Say(KP.T("r_nothing")) end
 end
@@ -288,6 +263,50 @@ function R:BuildButton()
     end)
     b:HookScript("OnLeave", function() GameTooltip:Hide() end)
     self.button = b
+    return b
+end
+
+-- ----------------------------------------------------------------------------
+-- At the Auction House: what the strip is short of
+-- ----------------------------------------------------------------------------
+-- A button by the Auction House window. With Korum Radar its click (and, when chosen, the opening of the Auction House) makes
+-- the Radar's "leveling buffs" list what is missing, where they are bought; alone it says in the chat what to buy.
+function R:ShowMissing()
+    local Buffs = KP.Buffs
+    if not Buffs then return end
+    local missing = Buffs:Missing()
+    if #missing == 0 then Say(KP.T("ah_none")); return end
+    local n = Buffs:FillRadarList()
+    local names = {}
+    for _, m in ipairs(missing) do names[#names + 1] = string.format("%d %s", m.qty, m.name) end
+    if n then
+        Say(KP.T("ah_sent", n, KP.T("radar_list"), table.concat(names, ", ")))
+    else
+        Say(KP.T("ah_head"))
+        for _, text in ipairs(names) do print("  " .. text) end
+    end
+end
+
+local function AuctionWindow() return _G.AuctionHouseFrame or _G.AuctionFrame end
+
+function R:BuildAuctionButton()
+    local frame = AuctionWindow()
+    if self.ahButton or not frame then return self.ahButton end
+    local b = KP.Kit.Button(frame, 140, 24, KP.T("ah_button"), function() R:ShowMissing() end)
+    b:SetAccent(true)
+    _G.KorumProvisionsAuction = b
+    b:SetPoint("TOPRIGHT", frame, "BOTTOMRIGHT", -4, -2)
+    b:HookScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+        GameTooltip:AddLine(KP.T("ah_tip_title"), 1, 1, 1)
+        local missing = KP.Buffs and KP.Buffs:Missing() or {}
+        for _, m in ipairs(missing) do GameTooltip:AddLine(string.format("%d %s", m.qty, m.name), 0.8, 0.9, 1) end
+        if #missing == 0 then GameTooltip:AddLine(KP.T("ah_none"), 0.6, 0.9, 0.6) end
+        GameTooltip:AddLine(KP.T(_G.GoldRadar and "ah_tip_radar" or "ah_tip_alone", KP.T("radar_list")), 0.6, 0.6, 0.6, true)
+        GameTooltip:Show()
+    end)
+    b:HookScript("OnLeave", function() GameTooltip:Hide() end)
+    self.ahButton = b
     return b
 end
 
@@ -326,7 +345,16 @@ function KP:InitializeRestock()
     if R.events or type(CreateFrame) ~= "function" then return end
     local f = CreateFrame("Frame")
     f:RegisterEvent("MERCHANT_SHOW")
-    f:SetScript("OnEvent", function()
+    pcall(f.RegisterEvent, f, "AUCTION_HOUSE_SHOW")
+    f:SetScript("OnEvent", function(_, event)
+        if event == "AUCTION_HOUSE_SHOW" then
+            local b = R:BuildAuctionButton()
+            if b then b:Show() end
+            -- the Radar's list follows what is missing, without a click
+            local s = KP.db.profile.buffs
+            if KP.Buffs and not (s and s.ahFill == false) then pcall(KP.Buffs.FillRadarList, KP.Buffs) end
+            return
+        end
         local b = R:BuildButton()
         if b then b:Show() end
         -- the purchase of the button, by itself when the merchant opens (the merchant's list needs a moment)

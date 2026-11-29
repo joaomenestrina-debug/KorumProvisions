@@ -327,6 +327,27 @@ class BuffsTest(unittest.TestCase):
         self.call(self.B, "Refresh")
         self.assertEqual(self.lua.eval("KorumProvisionsBuffpotion.icon._desat"), True)   # 0 of 5: red
 
+    def test_what_is_missing_goes_on_the_radars_list_keeping_its_prices(self):
+        self.lua.execute("BAGS[2454] = 1; WEAPON = true; BAGS[2871] = 4; BAGS[5480] = 10")
+        missing = self.call(self.B, "Missing")
+        got = {(missing[i].id, missing[i].qty) for i in range(1, len(missing) + 1)}
+        self.assertEqual(got, {(2454, 3)})                                           # 4 elixirs asked for, 1 carried
+        self.lua.execute("""
+            GoldRadar = {Market = {Seen = function(_, id) return {price = 1000} end},
+                Buy = {DATA = {lists = {['Buffs do leveling'] = {{id = 2454, max = 777}}}},
+                       Data = function(self) return self.DATA end,
+                       CreateList = function(self, name, entries) CREATED_LIST = {name = name, entries = entries} end}}
+        """)
+        self.assertEqual(self.call(self.B, "FillRadarList"), 1)
+        self.assertEqual(self.lua.eval("CREATED_LIST.name"), "Buffs do leveling")
+        self.assertEqual(self.lua.eval("CREATED_LIST.entries[1].maxPrice"), 777)    # the price set before is kept
+        self.assertEqual(self.lua.eval("CREATED_LIST.entries[1].quantity"), 3)
+        self.lua.execute("GoldRadar.Buy.DATA.lists['Buffs do leveling'] = {}")
+        self.call(self.B, "FillRadarList")
+        self.assertEqual(self.lua.eval("CREATED_LIST.entries[1].maxPrice"), 1100)   # new: what the Radar saw, plus a tenth
+        self.lua.execute("BAGS[2454] = 9")
+        self.assertEqual(self.call(self.B, "FillRadarList"), 0)                      # nothing missing: the list is emptied
+
     # ------------------------------------------------------------------ the warning
     def test_the_warning_names_what_is_off_and_what_is_in_the_bags(self):
         self.lua.execute("BAGS[2454] = 3")

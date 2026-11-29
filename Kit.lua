@@ -272,6 +272,15 @@ end
 -- ----------------------------------------------------------------------------
 Kit.CARD_PAD = 12
 
+-- Upper case that also takes the accented letters of Portuguese (string.upper only knows A-Z)
+local ACCENTS = {["á"] = "Á", ["à"] = "À", ["â"] = "Â", ["ã"] = "Ã", ["é"] = "É", ["ê"] = "Ê", ["í"] = "Í", ["ó"] = "Ó",
+    ["ô"] = "Ô", ["õ"] = "Õ", ["ú"] = "Ú", ["ç"] = "Ç"}
+function Kit.Upper(text)
+    text = string.upper(text or "")
+    for low, up in pairs(ACCENTS) do text = text:gsub(low, up) end
+    return text
+end
+
 function Kit.Card(parent, y, width, title, contentHeight)
     local height = contentHeight + 44
     local card = CreateFrame("Frame", nil, parent)
@@ -284,7 +293,7 @@ function Kit.Card(parent, y, width, title, contentHeight)
     tick:SetColorTexture(C.accent[1], C.accent[2], C.accent[3], 0.9)
     local t = Kit.Text(card, 10, C.textWhite)
     t:SetPoint("TOPLEFT", 20, -12)
-    t:SetText(string.upper(title or ""))
+    t:SetText(Kit.Upper(title))
     local line = card:CreateTexture(nil, "ARTWORK")
     line:SetTexture(Icon("divider"))
     line:SetHeight(8)

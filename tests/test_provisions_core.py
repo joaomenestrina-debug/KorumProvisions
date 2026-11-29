@@ -68,6 +68,10 @@ class ProvisionsCore(unittest.TestCase):
         self.lua.execute(f"{row}:Sync()")
         self.assertEqual(self.lua.eval(f"{row}.what._text"), "Meu Elixir (seu)")
 
+    def test_card_titles_keep_their_accents_in_upper_case(self):
+        self.load(False)
+        self.assertEqual(self.lua.eval("KorumProvisions.Kit.Upper('No leilão: ação')"), "NO LEILÃO: AÇÃO")
+
     def test_the_language_follows_the_game_or_the_choice(self):
         self.load(False)
         self.assertEqual(self.lua.eval("NS.T('r_button')"), "Reabastecer")           # ptBR client

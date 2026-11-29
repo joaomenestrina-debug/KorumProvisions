@@ -61,8 +61,7 @@ every level: the count, the warning, the click and the Restock button follow it.
 
 ## More on the strip
 
-- **Healing potion**: a fourth icon, off until you show it, with how many to carry (5 by default) and the Restock
-  button buying them.
+- **Healing potion**: a fourth icon, off until you show it, with how many to carry (5 by default).
 - **Pet food** for hunters, when the game tells the pet's happiness: green while the pet is happy, a click feeds it.
 - **Only what is missing**: an icon goes away while its effect is on and the bags have enough.
 - **Before a dungeon**: the warning again when the queue pops and at a ready check.
@@ -80,7 +79,14 @@ the tooltip tells you how much better the new one is.
 ![Restock](docs/images/4-restock.png)
 
 A button under the merchant window buys **drink, food and ammo** up to the amounts you choose (the best the merchant
-sells for your level), and the **leveling buffs of your table** up to the recommended amount.
+sells for your level).
+
+## At the Auction House
+
+Elixirs, stones, oils, potions and leveling foods are not sold by merchants. A **What's missing** button by the Auction
+House window lists what the strip is short of, item by item and how many. With **Korum Radar** installed, the list also
+goes on the Radar's *Leveling buffs* shopping list (and follows what is missing each time the Auction House opens), where
+they are bought within the prices you set.
 
 ## Everything on one page
 
@@ -88,7 +94,7 @@ sells for your level), and the **leveling buffs of your table** up to the recomm
 
 **Options > AddOns > Korum Provisions**, `/kp options`, or a right click on the tab of the strip: switches for the strip,
 the warning and its sound, the hours of play, the spare for deaths, the druid's table, your own items, the restock
-amounts and the language.
+amounts, the Auction House list and the language.
 
 ## How to start
 

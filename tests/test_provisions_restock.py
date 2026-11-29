@@ -71,44 +71,41 @@ class RestockTest(unittest.TestCase):
             BuyMerchantItem = function(i, n) BOUGHT[#BOUGHT + 1] = {GOODS[i], n} end
             UnitLevel = function() return 20 end
             KP.Buffs = {SLOTS = {"pot", "weapon", "food"},
-                Plan = function() return {} end,
-                Status = function() return STATUS end}
-            STATUS = {food = {item = {id = 9001}, list = {{id = 9001}, {id = 9002}, {id = 9003}}, need = 10, count = 2}}
+                Plan = function() return {food = {id = 9002}} end, Missing = function() return {} end}
         """)
 
-    def test_a_list_of_the_players_buys_the_first_this_merchant_sells_up_to_the_amount(self):
+    def test_the_leveling_buffs_are_not_looked_for_at_the_merchant(self):
         self.merchant()
         self.call(self.B, "Restock")
-        self.assertEqual(self.lua.eval("#BOUGHT"), 1)
-        self.assertEqual(self.lua.eval("BOUGHT[1][1]"), 9002)                       # 9001 is not sold here
-        self.assertEqual(self.lua.eval("BOUGHT[1][2]"), 8)                          # 10 minus the 2 in the bags
+        self.assertEqual(self.lua.eval("#BOUGHT"), 0)                                # they are bought at the Auction House
 
     def test_restock_by_itself_when_the_merchant_opens(self):
         self.merchant()
         self.lua.execute("C_Timer = {After = function(_, f) f() end}; KP.db.profile.buffs = {autoRestock = true}")
+        self.lua.execute("KP.db.char.restock = {items = {[9002] = 5}}")
         self.lua.execute("KP.Kit = {Button = function() local b = NewFrame(); b.SetAccent = function() end; return b end}")
-        self.lua.execute("KP:InitializeRestock(); KP.Restock.events._scripts.OnEvent()")
-        self.assertEqual(self.lua.eval("#BOUGHT"), 1)
-        self.lua.execute("BOUGHT = {}; PRINTS = {}; STATUS.food.count = 12")
-        self.lua.execute("KP.Restock.events._scripts.OnEvent()")
+        self.lua.execute("KP:InitializeRestock(); KP.Restock.events._scripts.OnEvent(nil, 'MERCHANT_SHOW')")
+        self.assertEqual(self.lua.eval("BOUGHT[1][2]"), 5)
+        self.lua.execute("BOUGHT = {}; PRINTS = {}; BAGS[9002] = 5")
+        self.lua.execute("KP.Restock.events._scripts.OnEvent(nil, 'MERCHANT_SHOW')")
         self.assertEqual(self.lua.eval("#BOUGHT"), 0)
         self.assertEqual(self.lua.eval("#PRINTS"), 0)                               # quiet when there is nothing to buy
 
-    def test_a_scope_is_bought_once_and_an_item_with_its_own_amount_is_left_to_it(self):
-        self.merchant()
+    def test_the_auction_house_button_says_what_is_missing(self):
         self.lua.execute("""
-            STATUS = {weapon = {item = {id = 9002, scope = true}, need = 1, count = 0}}
+            PRINTS = {}
+            MISSING = {{id = 1, name = 'Elixir', qty = 3}, {id = 2, name = 'Pedra', qty = 4}}
+            KP.Buffs = {Missing = function() return MISSING end, FillRadarList = function() return RADAR end}
         """)
-        self.call(self.B, "Restock")
-        self.assertEqual(self.lua.eval("BOUGHT[1][2]"), 1)                          # one scope, not a session's worth
-        self.lua.execute("""
-            BOUGHT = {}
-            STATUS = {food = {item = {id = 9002}, list = {{id = 9002}, {id = 9003}}, need = 10, count = 0}}
-            KP.db.char.restock = {items = {[9002] = 3}}
-        """)
-        self.call(self.B, "Restock")
-        bought = [(self.lua.eval(f"BOUGHT[{i}][1]"), self.lua.eval(f"BOUGHT[{i}][2]")) for i in range(1, self.lua.eval("#BOUGHT") + 1)]
-        self.assertEqual(bought, [(9002, 3)])                                        # its own amount, and nothing more
+        self.call(self.B, "ShowMissing")
+        said = [self.lua.eval(f"PRINTS[{i}]") for i in range(1, self.lua.eval("#PRINTS") + 1)]
+        self.assertIn("  3 Elixir", said)                                           # alone: in the chat
+        self.lua.execute("PRINTS = {}; RADAR = 2")
+        self.call(self.B, "ShowMissing")
+        self.assertIn("Korum Radar", self.lua.eval("PRINTS[1]"))
+        self.lua.execute("PRINTS = {}; MISSING = {}")
+        self.call(self.B, "ShowMissing")
+        self.assertIn("Não falta nada", self.lua.eval("PRINTS[1]"))
 
     def test_the_restock_command_keeps_amounts_per_character(self):
         self.call(self.B, "HandleCommand", "bebida 20")

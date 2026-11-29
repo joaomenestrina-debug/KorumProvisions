@@ -1,11 +1,13 @@
 **1.2.0**
 - Up to three items of your own per slot: the first one in your bags is used, and they count together.
 - Hide any slot from the strip.
-- Healing potion slot (off until shown): how many to carry, bought by Restock.
+- Healing potion slot (off until shown): how many to carry.
 - Pet food for hunters, when the game tells the pet's happiness.
 - "Show only what is missing" on the strip.
 - The warning again when the dungeon queue pops and at a ready check.
 - Restock by itself when the merchant opens (optional).
+- The leveling buffs are no longer looked for at the merchant (they are not sold there): a "What's missing" button by the
+  Auction House window lists them, and fills Korum Radar's shopping list when the Radar is installed.
 
 **1.1.0**
 - Your own items: drag an item from your bags onto a slot on the settings page to use it instead of the table's (per

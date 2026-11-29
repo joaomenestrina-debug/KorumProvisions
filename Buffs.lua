@@ -780,6 +780,52 @@ function B:Buy(slot)
 end
 
 -- ============================================================================
+-- What is missing, for the Auction House
+-- ============================================================================
+
+-- What the strip is short of: {{id, name, qty}, ...}. A slot with a list of the player's asks for the first of the list; a
+-- scope only while the weapon needs it; the pet's food not chosen yet, nothing.
+function B:Missing()
+    local plan = self:Plan()
+    local status = plan and self:Status(plan)
+    local out = {}
+    for _, slot in ipairs(SLOTS) do
+        local s = status and status[slot]
+        local item = s and (s.list and s.list[1] or s.item)
+        local qty = s and ((s.need or 0) - (s.count or 0)) or 0
+        if item and item.id and qty > 0 then out[#out + 1] = {id = item.id, name = ItemName(item), qty = qty, slot = slot} end
+    end
+    return out
+end
+
+-- Korum Radar's shopping list of the leveling buffs made what is missing now (the maximum price of an item already on it is
+-- kept; a new one starts at what the Radar saw it at, plus a tenth). -> how many items, or nil without the Radar.
+function B:FillRadarList()
+    local Radar = _G.GoldRadar
+    local buy = Radar and Radar.Buy
+    if not (buy and buy.Data and buy.CreateList) then return nil end
+    local name = T("radar_list")
+    local data = buy:Data()
+    local old = {}
+    for _, e in ipairs(data and data.lists and data.lists[name] or {}) do old[e.id] = e.max end
+    local entries = {}
+    for _, m in ipairs(self:Missing()) do
+        local max = old[m.id]
+        if not max or max == 0 then
+            local seen = Radar.Market and Radar.Market.Seen and Radar.Market:Seen(m.id)
+            max = seen and seen.price and math.floor(seen.price * 1.1) or 0
+        end
+        entries[#entries + 1] = {id = m.id, name = m.name, maxPrice = max, quantity = m.qty}
+    end
+    if #entries == 0 then
+        if data and data.lists and data.lists[name] then data.lists[name] = {} end
+        return 0
+    end
+    buy:CreateList(name, entries)
+    return #entries
+end
+
+-- ============================================================================
 -- The warning
 -- ============================================================================
 

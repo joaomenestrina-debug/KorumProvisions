@@ -279,7 +279,7 @@ function O:Build()
     end
 
     -- Reabastecer
-    card, y = Kit.Card(p, y, WIDTH, T("o_card_restock"), 22 + 3 * 34 + 42 + 42)
+    card, y = Kit.Card(p, y, WIDTH, T("o_card_restock"), 22 + 3 * 34 + 42)
     rowY = 0
     local note = Kit.Text(card.content, 10, C.textMuted)
     note:SetPoint("TOPLEFT", 0, rowY)
@@ -295,11 +295,24 @@ function O:Build()
         row, rowY = Kit.NumberRow(card.content, rowY, k[2], function() return tonumber(W()[k[1]]) or 0 end, function(n) W()[k[1]] = n end, k[3])
         Keep(row)
     end
-    row, rowY = Kit.Toggle(card.content, rowY, T("o_restock_buffs"), T("o_restock_buffsD"),
-        function() return S().restockBuffs ~= false end, function(v) S().restockBuffs = v and true or false end)
-    Keep(row)
     row, rowY = Kit.Toggle(card.content, rowY, T("o_auto"), T("o_autoD"),
         function() return S().autoRestock == true end, function(v) S().autoRestock = v and true or false end)
+    Keep(row)
+
+    -- No leilão: the leveling buffs are bought there (the button by the Auction House window, Korum Radar's list)
+    card, y = Kit.Card(p, y, WIDTH, T("o_card_ah"), 22 + 42)
+    rowY = 0
+    local ahNote = Kit.Text(card.content, 10, C.textMuted)
+    ahNote:SetPoint("TOPLEFT", 0, rowY)
+    ahNote:SetWidth(WIDTH - 24)
+    ahNote:SetWordWrap(true)
+    ahNote:SetText(T("o_ah_note"))
+    extra = math.max(0, math.ceil((ahNote.GetStringHeight and ahNote:GetStringHeight() or 12) - 13))
+    rowY = rowY - 22 - extra
+    card:SetHeight(card:GetHeight() + extra)
+    y = y - extra
+    row, rowY = Kit.Toggle(card.content, rowY, T("o_ah_fill"), T("o_ah_fillD"),
+        function() return S().ahFill ~= false end, function(v) S().ahFill = v and true or false end)
     Keep(row)
 
     -- Idioma

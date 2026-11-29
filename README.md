@@ -9,6 +9,8 @@ level, with how many to take for your session, a warning when one runs out, and 
 
 *English and Brazilian Portuguese. It needs no other addon.*
 
+![An effect runs out, one click on each red icon, all set](docs/images/provisions.gif)
+
 ---
 
 ## The strip

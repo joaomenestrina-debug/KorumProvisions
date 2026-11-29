@@ -30,9 +30,14 @@
     An effect is known from the player's auras (the item's own spell, its icon, or "Well Fed" for food) and from the weapon's
     enchantment. When the module cannot tell which aura an elixir gives (its data not loaded yet) it does not warn.
 
-    The player's own items: a slot may take an item of the player's instead of the table's (char.custom = {pot = {id, name},
-    weapon = ..., food = ...}, per character), chosen on the settings page by dropping it from the bags; it stays at every level
-    until put back to the table's. An item of the table keeps what the table knows of it (a scope stays a scope).
+    The player's own items: a slot may take items of the player's instead of the table's (char.custom = {pot = {{id, name},
+    ...}, ...}, up to 3 per slot, per character), chosen on the settings page by dropping them from the bags; the first of the
+    list the bags hold is the one used, and they all count together. They stay at every level until put back to the table's.
+    An item of the table keeps what the table knows of it (a scope stays a scope).
+
+    Two more slots: the healing potion (only a count to carry, no effect to watch; off until shown) and, for a hunter whose
+    game tells the pet's happiness, the pet's food (the player's own item; on while the pet is happy). Any slot can be hidden
+    from the strip (char.show). With profile.buffs.onlyMissing the strip shows only what is off or short.
 
     Settings (profile.buffs): enabled, warn, hud, sound, point {p, x, y}, druid ("feral" | "caster"). On the screen: the settings page
     (Options.lua; a right click on the strip's tab opens it). /kp [on|off|warn|hud|feral|caster|reset]
@@ -102,8 +107,20 @@ local ITEM = {
     tuberSurprise  = {id = 18254, name = "Runn Tum Tuber Surprise", minLevel = 45},
     monsterOmelet  = {id = 12218, name = "Monster Omelet", minLevel = 35},
     wolfSteak      = {id = 18045, name = "Tender Wolf Steak", minLevel = 40},
+
+    -- the healing potion to carry (the potion slot): no effect to watch, only how many
+    minorHealing    = {id = 118,   name = "Minor Healing Potion", minLevel = 1},
+    lesserHealing   = {id = 858,   name = "Lesser Healing Potion", minLevel = 3},
+    healing         = {id = 929,   name = "Healing Potion", minLevel = 12},
+    greaterHealing  = {id = 1710,  name = "Greater Healing Potion", minLevel = 21},
+    superiorHealing = {id = 3928,  name = "Superior Healing Potion", minLevel = 35},
+    majorHealing    = {id = 13446, name = "Major Healing Potion", minLevel = 45},
 }
 B.ITEM = ITEM
+B.HEALING = {ITEM.majorHealing, ITEM.superiorHealing, ITEM.greaterHealing, ITEM.healing, ITEM.lesserHealing, ITEM.minorHealing}
+-- the pet's food has no table (it goes by the pet's diet): until the player drops one, the slot says where to choose it
+local PET_NONE = {none = true, name = "?"}
+B.PET_NONE = PET_NONE
 
 -- bracket -> class key -> {pot, weapon (nil: none), food}
 -- A slot is an item, or a list of items with the best first ({"mongoose", "greaterAgility"}).
@@ -219,7 +236,7 @@ function B:DescribeCandidates(ids)
 end
 
 -- How long each effect lasts (minutes), for the number to carry; an item may say its own (dur).
-local DURATION = {pot = 60, weapon = 30, food = 15}
+local DURATION = {pot = 60, weapon = 30, food = 15, petfood = 30}
 
 -- What the item asks for: the client's figure, or the one written above.
 local function MinLevel(item)
@@ -239,7 +256,8 @@ function B.Pick(list, level)
     return list[#list]
 end
 
-local SLOTS = {"pot", "weapon", "food"}
+local SLOTS = {"pot", "weapon", "food", "potion", "petfood"}
+B.SLOTS = SLOTS
 local function SlotLabel(slot) return T("slot_" .. slot) end
 local function SlotEffect(slot) return T("eff_" .. slot) end
 
@@ -273,12 +291,30 @@ function B:SetWarn(on) Settings().warn = on and true or false end
 -- The player's own items
 -- ============================================================================
 
-local function Custom()
+local function Char()
     local db = QM.db
     if not db then return {} end
     db.char = db.char or {}
-    db.char.custom = db.char.custom or {}
-    return db.char.custom
+    return db.char
+end
+
+local function Custom()
+    local c = Char()
+    c.custom = c.custom or {}
+    return c.custom
+end
+
+B.MAX_CHOICES = 3
+
+-- The choices of a slot, in order ({} when none); an older single choice ({id, name}) becomes a list of one.
+local function Choices(slot)
+    local all = Custom()
+    local c = all[slot]
+    if type(c) == "number" then c = {{id = c}} end
+    if type(c) ~= "table" then return {} end
+    if c.id then c = {{id = c.id, name = c.name}} end
+    all[slot] = c
+    return c
 end
 
 local byId, mine = nil, {}
@@ -293,21 +329,39 @@ local function ItemById(id, name)
     return mine[id]
 end
 
--- The player's item for a slot, or nil (the table's).
-function B:CustomItem(slot)
-    local c = Custom()[slot]
-    local id = type(c) == "table" and tonumber(c.id) or tonumber(c)
-    if not id then return nil end
-    return ItemById(id, type(c) == "table" and c.name or nil)
+-- The player's items for a slot, in order, or nil (the table's).
+function B:CustomItems(slot)
+    local list = {}
+    for _, c in ipairs(Choices(slot)) do
+        local id = tonumber(c.id)
+        if id then list[#list + 1] = ItemById(id, c.name) end
+    end
+    return #list > 0 and list or nil
 end
 
--- Puts an item of the player's in a slot (nil: back to the table's). -> true, or false and why (the words to show).
-function B:SetCustom(slot, id)
-    if slot ~= "pot" and slot ~= "weapon" and slot ~= "food" then return false end
+function B:CustomItem(slot)
+    local list = self:CustomItems(slot)
+    return list and list[1] or nil
+end
+
+local VALID = {pot = true, weapon = true, food = true, potion = true, petfood = true}
+
+-- Puts an item of the player's in a slot: at `index` of its list (replacing what is there), or at the end. Without an id it
+-- takes out the item at `index`, or the whole list (back to the table's). -> true, or false; and the words to show.
+function B:SetCustom(slot, id, index)
+    if not VALID[slot] then return false end
+    local label = T("slot_" .. slot)
+    local list = Choices(slot)
     if not id then
+        if index and list[index] then
+            local gone = table.remove(list, index)
+            if #list == 0 then Custom()[slot] = nil end
+            self:Refresh()
+            return true, T("c_custom_removed", label, gone.name or ("item:" .. tostring(gone.id)))
+        end
         Custom()[slot] = nil
         self:Refresh()
-        return true, T("c_custom_reset", T("slot_" .. slot))
+        return true, T("c_custom_reset", label)
     end
     id = tonumber(id)
     if not id then return false end
@@ -318,10 +372,40 @@ function B:SetCustom(slot, id)
         local ok, spellName, spellId = pcall(C_Item.GetItemSpell, id)
         if ok and not spellName and not spellId then return false, T("c_custom_nouse", name) end
     end
-    Custom()[slot] = {id = id, name = name}
+    for i, c in ipairs(list) do
+        if tonumber(c.id) == id and i ~= index then return false, T("c_custom_has", name or ("item:" .. id)) end
+    end
+    local at = math.min(index or (#list + 1), #list + 1)
+    if at > B.MAX_CHOICES then return false, T("c_custom_full", label, B.MAX_CHOICES) end
+    list[at] = {id = id, name = name}
+    Custom()[slot] = list
     if mine[id] and name then mine[id].name = name end
     self:Refresh()
-    return true, T("c_custom_set", T("slot_" .. slot), name or ("item:" .. id))
+    if at == 1 then return true, T("c_custom_set", label, name or ("item:" .. id)) end
+    return true, T("c_custom_added", label, name or ("item:" .. id), at)
+end
+
+-- Whether a slot is on the strip (char.show; the healing potion starts hidden).
+local SHOWN = {pot = true, weapon = true, food = true, potion = false, petfood = true}
+function B:SlotShown(slot)
+    local show = Char().show
+    local v = show and show[slot]
+    if v == nil then return SHOWN[slot] end
+    return v and true or false
+end
+
+function B:SetSlotShown(slot, on)
+    local c = Char()
+    c.show = c.show or {}
+    c.show[slot] = on and true or false
+    self:Refresh()
+end
+
+-- The pet's happiness (1 unhappy, 2 content, 3 happy), or nil: no pet, or a game that does not tell it.
+function B:PetHappiness()
+    if not (GetPetHappiness and UnitExists and UnitExists("pet")) then return nil end
+    local ok, h = pcall(GetPetHappiness)
+    return ok and tonumber(h) or nil
 end
 
 -- ============================================================================
@@ -380,11 +464,23 @@ function B:Plan(tableOnly)
     local row = B.PLAN[bracket] and B.PLAN[bracket][key]
     if not row then return nil end
     local plan = {bracket = bracket, key = key, pot = B.Pick(row.pot, level), weapon = B.Pick(row.weapon, level), food = B.Pick(row.food, level),
-        options = {pot = row.pot, weapon = row.weapon, food = row.food}, custom = {}}
+        potion = B.Pick(B.HEALING, level),
+        options = {pot = row.pot, weapon = row.weapon, food = row.food, potion = B.HEALING}, custom = {}, lists = {}}
+    -- the pet's food: a hunter's, while the game tells the pet's happiness
+    local _, class = UnitClass("player")
+    if class == "HUNTER" and self:PetHappiness() then plan.petfood = PET_NONE end
     if not tableOnly then
-        for _, slot in ipairs({"pot", "weapon", "food"}) do
-            local item = self:CustomItem(slot)
-            if item then plan[slot], plan.custom[slot] = item, true end
+        for _, slot in ipairs(SLOTS) do
+            local list = (slot ~= "petfood" or plan.petfood) and self:CustomItems(slot) or nil
+            if list then
+                plan.custom[slot], plan.lists[slot] = true, list
+                -- the first of the list the bags hold
+                plan[slot] = list[1]
+                for _, it in ipairs(list) do
+                    if self:Count(it) > 0 then plan[slot] = it; break end
+                end
+            end
+            if not self:SlotShown(slot) then plan[slot] = nil end
         end
     end
     return plan
@@ -392,6 +488,7 @@ end
 
 -- How many of an item to carry for a session: the hours set, over how long it lasts.
 function B:Recommended(slot, item)
+    if slot == "potion" then return math.max(0, tonumber(Settings().potions) or 5) end
     local hours = tonumber(Settings().hours) or 2
     local minutes = (item and item.dur) or DURATION[slot] or 60
     return math.max(1, math.ceil(hours * 60 / minutes)) + self:Reserve(slot)
@@ -400,7 +497,7 @@ end
 -- A spare for each death: the elixir and the food go away when the character dies (the weapon buff stays), so a few more of
 -- them are carried than the hours alone ask for (profile.buffs.reserve, 2).
 function B:Reserve(slot)
-    if slot == "weapon" then return 0 end
+    if slot ~= "pot" and slot ~= "food" then return 0 end
     return math.max(0, tonumber(Settings().reserve) or 2)
 end
 
@@ -409,6 +506,7 @@ end
 -- ============================================================================
 
 local function ItemName(item)
+    if item.none then return T("pet_choose") end
     local name = item.id and C_Item and C_Item.GetItemNameByID and C_Item.GetItemNameByID(item.id)
     if type(name) ~= "string" or name == "" then name = item.name end
     return name
@@ -422,6 +520,7 @@ end
 
 -- How many of an item the bags hold; an item with no id is looked for by its English name.
 function B:Count(item)
+    if item.none then return 0 end
     if item.id then
         local n = C_Item and C_Item.GetItemCount and C_Item.GetItemCount(item.id) or (GetItemCount and GetItemCount(item.id)) or 0
         return tonumber(n) or 0
@@ -493,8 +592,9 @@ end
 -- Every elixir of the sheet for this class, all brackets, and the player's own: any of them counts as the elixir being on.
 local function ClassElixirs(key)
     local list, seen = {}, {}
-    local own = B:CustomItem("pot")
-    if own then seen[own] = true; list[1] = own end
+    for _, own in ipairs(B:CustomItems("pot") or {}) do
+        if not seen[own] then seen[own] = true; list[#list + 1] = own end
+    end
     for _, bracket in ipairs(B.BRACKETS) do
         local row = B.PLAN[bracket][key]
         for _, pot in ipairs(row and row.pot or {}) do
@@ -536,13 +636,21 @@ function B:Active(slot, plan, auras)
             end
         end
         -- a food of the player's that gives an aura of its own (not Well Fed)
-        local own = plan and plan.custom and plan.custom.food and ElixirAura(plan.food)
-        if own then
-            for _, a in ipairs(auras) do
-                if SameAura(a, own) then return true end
+        for _, it in ipairs(plan and plan.lists and plan.lists.food or {}) do
+            local own = ElixirAura(it)
+            if own then
+                for _, a in ipairs(auras) do
+                    if SameAura(a, own) then return true end
+                end
             end
         end
         return false
+    elseif slot == "potion" then
+        return nil                                             -- only a count to carry
+    elseif slot == "petfood" then
+        local h = self:PetHappiness()
+        if not h then return nil end
+        return h >= 3
     elseif slot == "pot" then
         local known = false
         for _, item in ipairs(ClassElixirs(plan.key)) do
@@ -570,9 +678,12 @@ function B:Status(plan)
     for _, slot in ipairs(SLOTS) do
         local item = plan[slot]
         if item then
-            local state = {slot = slot, item = item, count = self:Count(item), active = self:Active(slot, plan, auras),
+            local count = 0
+            for _, it in ipairs(plan.lists and plan.lists[slot] or {item}) do count = count + self:Count(it) end
+            local state = {slot = slot, item = item, count = count, active = self:Active(slot, plan, auras),
                 need = self:Recommended(slot, item), options = plan.options and plan.options[slot],
-                custom = plan.custom and plan.custom[slot] or nil}
+                custom = plan.custom and plan.custom[slot] or nil, list = plan.lists and plan.lists[slot] or nil,
+                stockOnly = slot == "potion" or nil}
             if item.scope then
                 -- a scope stays: one is needed only while the weapon has none, or a weaker one than the table's
                 local enchant, dmg = B.RangedScope()
@@ -629,6 +740,10 @@ function B:Buy(slot)
     local plan = self:Plan()
     local item = plan and plan[slot]
     if not item then return false end
+    if item.none then
+        if QM.Options then QM.Options:Open() end
+        return true
+    end
     local name = ItemName(item)
     local qty = math.max(1, self:Recommended(slot, item) - self:Count(item))
     local vendor = self:VendorPoint(item)
@@ -734,6 +849,11 @@ local function UseMacro(slot, item)
     if not id then return nil end
     if slot == "weapon" and item.scope then return "/use item:" .. id .. "\n/use 18" end
     if slot == "weapon" then return "/use item:" .. id .. "\n/use 16" end
+    if slot == "petfood" then
+        -- Feed Pet (6991), then the food
+        local feed = (C_Spell and C_Spell.GetSpellName and C_Spell.GetSpellName(6991)) or (GetSpellInfo and GetSpellInfo(6991))
+        if feed then return "/cast " .. feed .. "\n/use item:" .. id end
+    end
     return "/use item:" .. id
 end
 
@@ -781,7 +901,17 @@ local function BuildButton(frame, index, slot)
                 GameTooltip:AddLine(T("tip_scope_unknown"), 0.7, 0.75, 0.8, true)
             end
         end
-        if s.active == true then
+        if s.item.none then
+            GameTooltip:AddLine(T("tip_pet_choose"), DESIGN.warn[1], DESIGN.warn[2], DESIGN.warn[3], true)
+            GameTooltip:Show()
+            return
+        end
+        if s.stockOnly then
+            -- nothing to watch: only how many
+        elseif self.slot == "petfood" and s.active ~= nil then
+            local c = s.active and DESIGN.on or DESIGN.off
+            GameTooltip:AddLine(T(s.active and "tip_pet_happy" or "tip_pet_hungry"), c[1], c[2], c[3])
+        elseif s.active == true then
             GameTooltip:AddLine(T("tip_on"), DESIGN.on[1], DESIGN.on[2], DESIGN.on[3])
         elseif s.active == false then
             GameTooltip:AddLine(T("tip_off"), DESIGN.off[1], DESIGN.off[2], DESIGN.off[3])
@@ -790,7 +920,10 @@ local function BuildButton(frame, index, slot)
         end
         local hours = tonumber(Settings().hours) or 2
         local spare = B:Reserve(self.slot)
-        if s.item.scope then
+        if s.stockOnly then
+            GameTooltip:AddLine(T("tip_rec_potion", s.need or 0, s.count), s.count < (s.need or 0) and 1 or 0.8,
+                s.count < (s.need or 0) and 0.55 or 0.9, s.count < (s.need or 0) and 0.45 or 1, true)
+        elseif s.item.scope then
             -- a scope does not run out: one, and only while the weapon needs it
             GameTooltip:AddLine(T("tip_rec_scope", s.need or 0, s.count), s.count < (s.need or 0) and 1 or 0.8,
                 s.count < (s.need or 0) and 0.55 or 0.9, s.count < (s.need or 0) and 0.45 or 1, true)
@@ -801,6 +934,11 @@ local function BuildButton(frame, index, slot)
         end
         if s.custom then
             GameTooltip:AddLine(T("tip_custom"), DESIGN.accent[1], DESIGN.accent[2], DESIGN.accent[3], true)
+            if s.list and #s.list > 1 then
+                local names = {}
+                for _, it in ipairs(s.list) do names[#names + 1] = ItemName(it) end
+                GameTooltip:AddLine(T("tip_list", table.concat(names, ", ")), 0.7, 0.75, 0.8, true)
+            end
             local suggested = {}
             for _, it in ipairs(s.options or {}) do if it ~= s.item then suggested[#suggested + 1] = ItemName(it) end end
             if #suggested > 0 then GameTooltip:AddLine(T("tip_table", table.concat(suggested, ", ")), 0.7, 0.75, 0.8, true) end
@@ -938,6 +1076,9 @@ function B:Refresh()
     for _, slot in ipairs(SLOTS) do
         local b = f.buttons[slot]
         local s = status[slot]
+        local short = s and s.count < (s.need or 0)
+        -- "only what is missing": an icon goes while its effect is on (or, the potion, while enough are carried)
+        if s and Settings().onlyMissing and not short and not s.upgrade and (s.active == true or s.stockOnly) then s = nil end
         if s then
             shownAny = true
             b:ClearAllPoints()
@@ -945,12 +1086,17 @@ function B:Refresh()
             x = x + 1
             b.icon:SetTexture(ItemIcon(s.item))
             local c = s.upgrade and DESIGN.warn or (s.active == true and DESIGN.on or (s.active == false and DESIGN.off or DESIGN.unknown))
+            local off = s.active == false
+            if s.stockOnly then
+                -- the potion: green with enough, amber while short, red with none
+                c = s.count == 0 and DESIGN.off or (short and DESIGN.warn or DESIGN.on)
+                off = s.count == 0
+            end
             b.border:SetColorTexture(c[1], c[2], c[3], 1)
-            b.icon:SetDesaturated(s.active == false)
-            b.icon:SetAlpha(s.active == false and 0.6 or 1)
+            b.icon:SetDesaturated(off)
+            b.icon:SetAlpha(off and 0.6 or 1)
             -- what the bags hold over what a session asks for: red while short
             b.count:SetText(string.format("%d/%d", s.count, s.need or 0))
-            local short = s.count < (s.need or 0)
             if short then b.count:SetTextColor(1, 0.5, 0.45) else b.count:SetTextColor(0.6, 0.92, 0.66) end
 
             b.time:SetText(Minutes(s.expires))
@@ -991,7 +1137,7 @@ local function Describe()
         if s then
             local state = s.active == true and ("|cFF59D973" .. T("d_on") .. "|r") or (s.active == false and ("|cFFF25959" .. T("d_off") .. "|r") or "?")
             print(T("d_line", s.item.scope and T("slot_scope") or SlotLabel(slot), ItemName(s.item), state, s.count))
-        elseif slot == "weapon" then
+        elseif slot == "weapon" and B:SlotShown("weapon") then
             print(T("d_noweapon", SlotLabel(slot)))
         end
     end
@@ -1029,7 +1175,8 @@ function QM:InitializeBuffs()
     if B.events or type(CreateFrame) ~= "function" or QM.isMoP then return end
     local frame = CreateFrame("Frame")
     for _, event in ipairs({"PLAYER_ENTERING_WORLD", "PLAYER_LEVEL_UP", "UNIT_AURA", "BAG_UPDATE_DELAYED", "PLAYER_REGEN_ENABLED",
-        "PLAYER_ALIVE", "PLAYER_UNGHOST", "UNIT_INVENTORY_CHANGED", "GET_ITEM_INFO_RECEIVED", "PLAYER_TALENT_UPDATE"}) do
+        "PLAYER_ALIVE", "PLAYER_UNGHOST", "UNIT_INVENTORY_CHANGED", "GET_ITEM_INFO_RECEIVED", "PLAYER_TALENT_UPDATE",
+        "UNIT_HAPPINESS", "UNIT_PET", "LFG_PROPOSAL_SHOW", "READY_CHECK"}) do
         pcall(frame.RegisterEvent, frame, event)
     end
     local pending
@@ -1055,6 +1202,9 @@ function QM:InitializeBuffs()
             C_Timer.After(2, function() B:Refresh(); B:Warn(true) end)
         elseif event == "PLAYER_ALIVE" or event == "PLAYER_UNGHOST" then
             C_Timer.After(3, function() B:Refresh(); B:Warn(true) end)
+        elseif event == "LFG_PROPOSAL_SHOW" or event == "READY_CHECK" then
+            -- a dungeon about to start: everything that is off, told again
+            if Settings().queueWarn ~= false then B:Refresh(); B:Warn(true) end
         elseif event == "PLAYER_REGEN_ENABLED" then
             C_Timer.After(1, function() B:Refresh(); B:Warn(false) end)
         else

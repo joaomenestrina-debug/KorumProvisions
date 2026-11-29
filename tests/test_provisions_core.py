@@ -63,7 +63,7 @@ class ProvisionsCore(unittest.TestCase):
         self.lua.execute("KorumProvisions.Buffs:SetCustom('pot', nil)")
         # the square takes the item on the cursor
         self.lua.execute(f"{row}.Take()")
-        self.assertEqual(self.lua.eval("KorumProvisionsCharDB.custom.pot.id"), 9999)
+        self.assertEqual(self.lua.eval("KorumProvisionsCharDB.custom.pot[1].id"), 9999)
         self.assertEqual(self.lua.eval("CURSOR[1]"), None)
         self.lua.execute(f"{row}:Sync()")
         self.assertEqual(self.lua.eval(f"{row}.what._text"), "Meu Elixir (seu)")

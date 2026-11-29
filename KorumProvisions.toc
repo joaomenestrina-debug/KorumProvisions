@@ -3,7 +3,7 @@
 ## Notes: The elixir, weapon buff and food of the leveling, with how many to carry, a warning when they run out, and a Restock button at the merchant.
 ## Notes-ptBR: Elixir, buff de arma e comida do leveling, com quantos levar, aviso quando acabam e o botão Reabastecer do vendedor.
 ## Author: Korum
-## Version: 1.1.0
+## Version: 1.2.0
 ## Category: Korum
 ## X-Curse-Project-ID: 1840099
 ## IconTexture: Interface\AddOns\KorumProvisions\Media\logo

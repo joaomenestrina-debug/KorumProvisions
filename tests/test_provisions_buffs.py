@@ -189,7 +189,7 @@ class BuffsTest(unittest.TestCase):
         self.assertEqual(p.pot.id, 9999)
         self.assertTrue(p.custom.pot)
         self.assertEqual(self.call(self.B, "Plan", True).pot.id, 2454)               # the table's, for the settings page
-        self.assertEqual(self.lua.eval("QM.db.char.custom.pot.id"), 9999)           # kept per character
+        self.assertEqual(self.lua.eval("QM.db.char.custom.pot[1].id"), 9999)        # kept per character
         # its aura is the elixir being on; the table's elixirs still count too
         self.assertFalse(self.active("pot"))
         self.lua.execute("AURAS = {{name = 'x', spellId = 8888, icon = 1}}")
@@ -233,6 +233,77 @@ class BuffsTest(unittest.TestCase):
         lines = [self.lua.eval(f"LINES[{i}]") for i in range(1, self.lua.eval("#LINES") + 1)]
         self.assertIn("Sua escolha (página de opções).", lines)
         self.assertIn("A tabela sugere: item2454", lines)
+
+    def test_a_list_uses_the_first_in_the_bags_and_counts_them_together(self):
+        self.lua.execute("SPELLS[9001] = {'A', 1}; SPELLS[9002] = {'B', 2}; SPELLS[9003] = {'C', 3}; SPELLS[9004] = {'D', 4}")
+        self.call(self.B, "SetCustom", "food", 9001)
+        ok, msg = self.call(self.B, "SetCustom", "food", 9002)
+        self.assertTrue(ok)
+        self.assertIn("opção 2", msg)
+        self.call(self.B, "SetCustom", "food", 9003)
+        ok, msg = self.call(self.B, "SetCustom", "food", 9004)                      # a fourth: full
+        self.assertFalse(ok)
+        ok, msg = self.call(self.B, "SetCustom", "food", 9002)                      # already there
+        self.assertFalse(ok)
+        self.assertEqual(self.plan().food.id, 9001)                                  # none in the bags: the first
+        self.lua.execute("BAGS[9002] = 3; BAGS[9003] = 4")
+        self.assertEqual(self.plan().food.id, 9002)                                  # the first the bags hold
+        status = self.call(self.B, "Status")
+        self.assertEqual(status.food.count, 7)                                       # they count together
+        # a right click takes one out; dropping on a square replaces it
+        self.call(self.B, "SetCustom", "food", None, 2)
+        self.assertEqual(self.plan().food.id, 9003)
+        self.call(self.B, "SetCustom", "food", 9004, 1)
+        self.assertEqual(self.lua.eval("QM.db.char.custom.food[1].id"), 9004)
+
+    def test_an_old_single_choice_becomes_a_list(self):
+        self.lua.execute("QM.db.char = {custom = {pot = {id = 2457, name = 'x'}}}")
+        self.assertEqual(self.plan().pot.id, 2457)
+        self.assertEqual(self.lua.eval("QM.db.char.custom.pot[1].id"), 2457)
+
+    def test_a_slot_can_be_hidden_from_the_strip(self):
+        self.call(self.B, "SetSlotShown", "weapon", False)
+        self.assertIsNone(self.plan().weapon)
+        self.call(self.B, "Refresh")
+        self.assertFalse(self.lua.eval("KorumProvisionsBuffweapon:IsShown()"))
+        self.call(self.B, "SetSlotShown", "weapon", True)
+        self.assertEqual(self.plan().weapon.id, 2871)
+
+    def test_the_healing_potion_is_a_count_to_carry_shown_on_demand(self):
+        self.assertIsNone(self.plan().potion)                                        # hidden at first
+        self.call(self.B, "SetSlotShown", "potion", True)
+        self.assertEqual(self.plan().potion.id, 929)                                 # level 20: Healing Potion
+        self.lua.execute("LEVEL = 50")
+        self.assertEqual(self.plan().potion.id, 13446)                               # Major
+        self.lua.execute("QM.db.profile.buffs = {potions = 8}; BAGS[13446] = 3")
+        s = self.call(self.B, "Status").potion
+        self.assertEqual((s.need, s.count, s.active), (8, 3, None))
+        self.assertTrue(s.stockOnly)
+        self.lua.execute("PRINTS = {}")
+        self.call(self.B, "Warn", True)
+        self.assertFalse(any("Poção" in (t or "") for t in self.said()))            # never an "effect off"
+
+    def test_the_pets_food_for_a_hunter_whose_game_tells_the_happiness(self):
+        self.lua.execute("CLASS = 'HUNTER'; LEVEL = 30")
+        self.assertIsNone(self.plan().petfood)                                       # no happiness in the game
+        self.lua.execute("HAPPY = 1; GetPetHappiness = function() return HAPPY end; UnitExists = function() return true end")
+        p = self.plan()
+        self.assertTrue(p.petfood.none)                                              # not chosen yet
+        self.assertFalse(self.active("petfood"))
+        self.lua.execute("HAPPY = 3")
+        self.assertTrue(self.active("petfood"))
+        self.lua.execute("SPELLS[4540] = {'Pão', 1}; C_Spell = {GetSpellName = function() return 'Alimentar Ajudante' end}")
+        self.call(self.B, "SetCustom", "petfood", 4540)
+        self.assertEqual(self.plan().petfood.id, 4540)
+        self.lua.execute("BAGS[4540] = 5")
+        self.call(self.B, "Refresh")
+        self.assertEqual(self.lua.eval("KorumProvisionsBuffpetfood")._attr["macrotext"], "/cast Alimentar Ajudante\n/use item:4540")
+
+    def test_only_what_is_missing_on_the_strip(self):
+        self.lua.execute("QM.db.profile.buffs = {onlyMissing = true}; WEAPON = true; BAGS[2871] = 4")
+        self.call(self.B, "Refresh")
+        self.assertFalse(self.lua.eval("KorumProvisionsBuffweapon:IsShown()"))     # on, and enough in the bags
+        self.assertTrue(self.lua.eval("KorumProvisionsBuffpot:IsShown()"))           # off
 
     # ------------------------------------------------------------------ the warning
     def test_the_warning_names_what_is_off_and_what_is_in_the_bags(self):

@@ -1,3 +1,12 @@
+**1.2.0**
+- Up to three items of your own per slot: the first one in your bags is used, and they count together.
+- Hide any slot from the strip.
+- Healing potion slot (off until shown): how many to carry, bought by Restock.
+- Pet food for hunters, when the game tells the pet's happiness.
+- "Show only what is missing" on the strip.
+- The warning again when the dungeon queue pops and at a ready check.
+- Restock by itself when the merchant opens (optional).
+
 **1.1.0**
 - Your own items: drag an item from your bags onto a slot on the settings page to use it instead of the table's (per
   character; Default puts the table's back).

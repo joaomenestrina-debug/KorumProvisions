@@ -201,7 +201,8 @@ function R:CountKind(kind, ammoSub)
     return total
 end
 
-function R:Restock()
+-- `auto`: run by the merchant opening (says nothing when there is nothing to buy).
+function R:Restock(auto)
     if not (_G.MerchantFrame and _G.MerchantFrame:IsShown()) then return end
     local wants = R.Wants()
     local level = UnitLevel and UnitLevel("player") or 1
@@ -235,14 +236,30 @@ function R:Restock()
             if g.id == id then Buy(g, (tonumber(want) or 0) - ItemCount(id)) end
         end
     end
-    -- the elixir, the stone and the food of the leveling table, up to the number a session asks for
+    -- the elixir, the stone, the food (and the potion, the pet's food) of the strip, up to the number a session asks for; a
+    -- slot with a list of the player's counts them all and buys the first of the list this merchant sells
     local Buffs = KP.Buffs
     local buffsOn = not (KP.db.profile.buffs and KP.db.profile.buffs.restockBuffs == false)
     local plan = buffsOn and Buffs and Buffs.Plan and Buffs:Plan()
     if plan then
-        for _, slot in ipairs({"pot", "weapon", "food"}) do
+        for _, slot in ipairs(Buffs.SLOTS or {"pot", "weapon", "food"}) do
             local item = plan[slot]
-            if item and item.id and not wants.items[item.id] then
+            local list = plan.lists and plan.lists[slot] or {item}
+            if item and item.id and not item.scope then
+                local have = 0
+                for _, it in ipairs(list) do if it.id then have = have + ItemCount(it.id) end end
+                local done = false
+                for _, it in ipairs(list) do
+                    if not done and it.id and not wants.items[it.id] then
+                        for _, g in ipairs(goods) do
+                            if not done and g.id == it.id then
+                                Buy(g, Buffs:Recommended(slot, item) - have)
+                                done = true
+                            end
+                        end
+                    end
+                end
+            elseif item and item.id and item.scope and not wants.items[item.id] then
                 for _, g in ipairs(goods) do
                     if g.id == item.id then Buy(g, Buffs:Recommended(slot, item) - ItemCount(item.id)) end
                 end
@@ -250,7 +267,7 @@ function R:Restock()
         end
     end
     if #bought > 0 then Say(KP.T("r_done", table.concat(bought, ", ")))
-    else Say(KP.T("r_nothing")) end
+    elseif not auto then Say(KP.T("r_nothing")) end
 end
 
 -- ----------------------------------------------------------------------------
@@ -315,6 +332,11 @@ function KP:InitializeRestock()
     f:SetScript("OnEvent", function()
         local b = R:BuildButton()
         if b then b:Show() end
+        -- the purchase of the button, by itself when the merchant opens (the merchant's list needs a moment)
+        local s = KP.db.profile.buffs
+        if s and s.autoRestock then
+            if C_Timer and C_Timer.After then C_Timer.After(0.3, function() R:Restock(true) end) else R:Restock(true) end
+        end
     end)
     R.events = f
 end

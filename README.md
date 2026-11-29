@@ -53,8 +53,20 @@ leveling. Each slot lists the other good options in its tooltip.
 ## Your own items
 
 Rather carry something else? Drag an item from your bags onto its slot on the settings page, and the strip uses it at
-every level: the count, the warning, the click and the Restock button follow it. **Default** puts back the table's
-item. Each character keeps its own.
+every level: the count, the warning, the click and the Restock button follow it.
+
+- Up to **three per slot**: the first one in your bags is used, and they count together.
+- **Hide** takes a slot off the strip; **Default** puts back the table's item.
+- Each character keeps its own.
+
+## More on the strip
+
+- **Healing potion**: a fourth icon, off until you show it, with how many to carry (5 by default) and the Restock
+  button buying them.
+- **Pet food** for hunters, when the game tells the pet's happiness: green while the pet is happy, a click feeds it.
+- **Only what is missing**: an icon goes away while its effect is on and the bags have enough.
+- **Before a dungeon**: the warning again when the queue pops and at a ready check.
+- **Restock by itself** as soon as the merchant opens, if you turn it on.
 
 ## Hunters: the scope of their level
 

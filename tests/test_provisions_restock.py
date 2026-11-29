@@ -56,6 +56,43 @@ class RestockTest(unittest.TestCase):
         self.assertEqual((ammo(2), ammo(18), ammo(3)), (2, 2, 3))
         self.assertIsNone(ammo(16))
 
+    def merchant(self):
+        self.lua.execute("""
+            MerchantFrame = NewFrame(); MerchantFrame.IsShown = function() return true end
+            GOODS = {9002, 9003}
+            GetMerchantNumItems = function() return #GOODS end
+            GetMerchantItemLink = function(i) return "|Hitem:" .. GOODS[i] .. "::|h[x]|h" end
+            GetMerchantItemInfo = function(i) return "x", 1, 10, 1, -1, true, false end
+            GetMerchantItemMaxStack = function() return 20 end
+            GetMoney = function() return 100000 end
+            BAGS = {[9001] = 2}
+            C_Item.GetItemCount = function(id) return BAGS[id] or 0 end
+            BOUGHT = {}
+            BuyMerchantItem = function(i, n) BOUGHT[#BOUGHT + 1] = {GOODS[i], n} end
+            UnitLevel = function() return 20 end
+            KP.Buffs = {SLOTS = {"pot", "weapon", "food"},
+                Plan = function() return {food = {id = 9001}, lists = {food = {{id = 9001}, {id = 9002}, {id = 9003}}}} end,
+                Recommended = function() return 10 end}
+        """)
+
+    def test_a_list_of_the_players_buys_the_first_this_merchant_sells_up_to_the_amount(self):
+        self.merchant()
+        self.call(self.B, "Restock")
+        self.assertEqual(self.lua.eval("#BOUGHT"), 1)
+        self.assertEqual(self.lua.eval("BOUGHT[1][1]"), 9002)                       # 9001 is not sold here
+        self.assertEqual(self.lua.eval("BOUGHT[1][2]"), 8)                          # 10 minus the 2 in the bags
+
+    def test_restock_by_itself_when_the_merchant_opens(self):
+        self.merchant()
+        self.lua.execute("C_Timer = {After = function(_, f) f() end}; KP.db.profile.buffs = {autoRestock = true}")
+        self.lua.execute("KP.Kit = {Button = function() local b = NewFrame(); b.SetAccent = function() end; return b end}")
+        self.lua.execute("KP:InitializeRestock(); KP.Restock.events._scripts.OnEvent()")
+        self.assertEqual(self.lua.eval("#BOUGHT"), 1)
+        self.lua.execute("BOUGHT = {}; PRINTS = {}; BAGS[9002] = 10")
+        self.lua.execute("KP.Restock.events._scripts.OnEvent()")
+        self.assertEqual(self.lua.eval("#BOUGHT"), 0)
+        self.assertEqual(self.lua.eval("#PRINTS"), 0)                               # quiet when there is nothing to buy
+
     def test_the_restock_command_keeps_amounts_per_character(self):
         self.call(self.B, "HandleCommand", "bebida 20")
         self.call(self.B, "HandleCommand", "municao 1000")

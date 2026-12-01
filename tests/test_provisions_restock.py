@@ -91,6 +91,32 @@ class RestockTest(unittest.TestCase):
         self.assertEqual(self.lua.eval("#BOUGHT"), 0)
         self.assertEqual(self.lua.eval("#PRINTS"), 0)                               # quiet when there is nothing to buy
 
+    def bought(self):
+        return sum(self.lua.eval(f"BOUGHT[{i}][2]") for i in range(1, self.lua.eval("#BOUGHT") + 1))
+
+    def test_the_players_own_item_of_a_kind_is_bought_without_guessing_the_kind(self):
+        self.merchant()
+        # no ranged weapon the game tells about, and an item whose kind is not known: the chosen one is bought all the same
+        self.lua.execute("KP.db.char.restock = {ammo = 40, pick = {ammo = 9003}}; BAGS[9003] = 5")
+        self.call(self.B, "Restock")
+        self.assertEqual(self.lua.eval("BOUGHT[1][1]"), 9003)
+        self.assertEqual(self.bought(), 35)                                          # 40 minus the 5 in the bags
+        # a merchant that does not sell it: nothing of that kind is guessed for it
+        self.lua.execute("BOUGHT = {}; KP.db.char.restock.pick.ammo = 7777")
+        self.call(self.B, "Restock")
+        self.assertEqual(self.lua.eval("#BOUGHT"), 0)
+
+    def test_the_item_is_taken_from_the_bags_or_from_the_merchants_window(self):
+        self.merchant()
+        self.lua.execute("GetCursorInfo = function() return CUR[1], CUR[2] end; CUR = {'item', 4540}")
+        self.assertEqual(self.lua.eval("KP.Restock.CursorItem()"), 4540)
+        self.lua.execute("CUR = {'merchant', 2}")
+        self.assertEqual(self.lua.eval("KP.Restock.CursorItem()"), 9003)            # from its link
+        self.assertIn("compra item9003", self.call(self.B, "SetPick", "drink", 9003))
+        self.assertEqual(self.call(self.B, "Pick", "drink"), 9003)
+        self.call(self.B, "SetPick", "drink", None)
+        self.assertIsNone(self.call(self.B, "Pick", "drink"))
+
     def test_the_auction_house_button_says_what_is_missing(self):
         self.lua.execute("""
             PRINTS = {}

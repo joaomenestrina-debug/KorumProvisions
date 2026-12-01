@@ -353,9 +353,83 @@ function O:Build()
     rowY = rowY - 22 - extra
     card:SetHeight(card:GetHeight() + extra)
     y = y - extra
+    -- each kind: the amount, and a square with the item to buy (dropped from the bags or from the merchant's window; empty:
+    -- the best the merchant has for the level)
+    self.restockRows = {}
     for _, k in ipairs({{"drink", T("o_drink"), 5}, {"food", T("o_food"), 5}, {"ammo", T("o_ammo"), 200}}) do
-        row, rowY = Kit.NumberRow(card.content, rowY, k[2], function() return tonumber(W()[k[1]]) or 0 end, function(n) W()[k[1]] = n end, k[3])
+        local kind = k[1]
+        row, rowY = Kit.NumberRow(card.content, rowY, k[2], function() return tonumber(W()[kind]) or 0 end, function(n) W()[kind] = n end, k[3])
+        local numberSync = row.Sync
+        local sq = CreateFrame("Button", nil, row)
+        sq:SetSize(28, 28)
+        sq:SetPoint("RIGHT", row.minus, "LEFT", -14, 0)
+        sq.surface, sq.outline = Kit.Rounded(sq, 6, 0, 0, 0, 0.35, 0.2)
+        sq.icon = sq:CreateTexture(nil, "ARTWORK")
+        sq.icon:SetPoint("TOPLEFT", 3, -3)
+        sq.icon:SetPoint("BOTTOMRIGHT", -3, 3)
+        sq.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        sq.plus = Kit.Text(sq, 14, C.textWhite, "CENTER", "OVERLAY")
+        sq.plus:SetPoint("CENTER", 0, 0)
+        local pickText = Kit.Text(row, 10, C.textGray, "RIGHT")
+        pickText:SetPoint("LEFT", row.label, "RIGHT", 10, 0)
+        pickText:SetPoint("RIGHT", sq, "LEFT", -8, 0)
+        pickText:SetWordWrap(true)
+        local function Take()
+            local R = KP.Restock
+            local id = R and R.CursorItem()
+            if not id then return end
+            if ClearCursor then ClearCursor() end
+            KP:Say(R:SetPick(kind, id))
+            row:Sync()
+        end
+        if sq.RegisterForClicks then sq:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
+        sq:SetScript("OnReceiveDrag", Take)
+        sq:SetScript("OnClick", function(_, button)
+            local R = KP.Restock
+            if button == "RightButton" and not (R and R.CursorItem()) then
+                if R and R:Pick(kind) then KP:Say(R:SetPick(kind, nil)); row:Sync() end
+                return
+            end
+            Take()
+        end)
+        sq:SetScript("OnEnter", function(self)
+            sq.surface:SetColor(C.accent[1], C.accent[2], C.accent[3], 0.25)
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:AddLine(k[2], 1, 1, 1)
+            local id = KP.Restock and KP.Restock:Pick(kind)
+            if id then
+                GameTooltip:AddLine(T("o_pick_is", KP.Restock and pickText:GetText() or ""), 0.8, 0.9, 1, true)
+                GameTooltip:AddLine(T("o_pick_clear"), 0.7, 0.75, 0.8, true)
+            else
+                GameTooltip:AddLine(T("o_pick_drop"), 0.7, 0.75, 0.8, true)
+            end
+            GameTooltip:Show()
+        end)
+        sq:SetScript("OnLeave", function()
+            sq.surface:SetColor(0, 0, 0, 0.35)
+            GameTooltip:Hide()
+        end)
+        function row:Sync()
+            numberSync(self)
+            local id = KP.Restock and KP.Restock:Pick(kind)
+            if id then
+                local icon = C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(id)
+                sq.icon:SetTexture(icon or "Interface\\Icons\\INV_Misc_QuestionMark")
+                sq.plus:SetText("")
+                sq.outline:SetColor(C.accent[1], C.accent[2], C.accent[3], 0.8)
+                local name = C_Item and C_Item.GetItemNameByID and C_Item.GetItemNameByID(id)
+                pickText:SetText((type(name) == "string" and name ~= "") and name or ("item " .. id))
+            else
+                sq.icon:SetTexture(nil)
+                sq.plus:SetText("+")
+                sq.outline:SetColor(1, 1, 1, 0.2)
+                pickText:SetText(T("o_pick_auto"))
+            end
+        end
+        row.Take, row.pickText = Take, pickText
+        row:Sync()
         Keep(row)
+        self.restockRows[kind] = row
     end
     row, rowY = Kit.Toggle(card.content, rowY, T("o_auto"), T("o_autoD"),
         function() return S().autoRestock == true end, function(v) S().autoRestock = v and true or false end)

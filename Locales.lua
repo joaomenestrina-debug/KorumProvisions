@@ -128,7 +128,14 @@ L.en = {
     c_custom_nouse = "%s has no use effect: it cannot be a provision.",
     o_card_restock = "Restock at the merchant",
     o_restock_note = "The Restock button, under the merchant window, buys up to these amounts (0: does not buy; with Shift "
-        .. "the + and the - go 10 times further).",
+        .. "the + and the - go 10 times further). Drag onto the square the item you want bought, from your bags or from the "
+        .. "merchant's window.",
+    o_pick_auto = "the best the merchant has",
+    o_pick_is = "Buys %s where it is sold.",
+    o_pick_drop = "Drag here the item to buy, from your bags or from the merchant's window. Empty: the best the merchant has for your level.",
+    o_pick_clear = "Right click: back to the best the merchant has.",
+    r_pick_set = "%s: buys %s.",
+    r_pick_auto = "%s: buys the best the merchant has.",
     o_drink = "Drink", o_food = "Food", o_ammo = "Ammo (hunter)",
     ah_button = "What's missing",
     ah_tip_title = "Korum Provisions: to buy at the Auction House",
@@ -258,7 +265,14 @@ L.pt = {
     c_custom_nouse = "%s não tem efeito de uso: não serve de provisão.",
     o_card_restock = "Reabastecer no vendedor",
     o_restock_note = "O botão Reabastecer, embaixo da janela do vendedor, compra até estas quantidades (0: não compra; com "
-        .. "Shift o + e o - andam 10 vezes mais).",
+        .. "Shift o + e o - andam 10 vezes mais). Arraste para o quadrado o item que você quer comprar, das bolsas ou da "
+        .. "janela do vendedor.",
+    o_pick_auto = "o melhor que o vendedor tiver",
+    o_pick_is = "Compra %s onde estiver à venda.",
+    o_pick_drop = "Arraste para cá o item a comprar, das bolsas ou da janela do vendedor. Vazio: o melhor que o vendedor tiver para o seu nível.",
+    o_pick_clear = "Clique direito: volta para o melhor que o vendedor tiver.",
+    r_pick_set = "%s: compra %s.",
+    r_pick_auto = "%s: compra o melhor que o vendedor tiver.",
     o_drink = "Bebida", o_food = "Comida", o_ammo = "Munição (caçador)",
     ah_button = "O que falta",
     ah_tip_title = "Korum Provisions: comprar no leilão",

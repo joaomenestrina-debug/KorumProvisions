@@ -7,7 +7,11 @@
     set with /kp restock <item> <n>. It buys the best of each kind the merchant has for the level (the highest level that can be
     used, then the dearest), whole stacks, within the money and the merchant's stock. Nothing is bought without the click.
 
-    Per character (KorumProvisionsCharDB.restock): drink, food, ammo, items = {[itemId] = n}. The amounts are on the settings window
+    The player may name the very item of a kind (pick = {drink = id, food = id, ammo = id}, dropped on the square of its row
+    in the settings window, from the bags or from the merchant's window): then that item is bought where it is sold, counted
+    by itself, and the kind is not guessed; where it is not sold, the best of the kind as before.
+
+    Per character (KorumProvisionsCharDB.restock): drink, food, ammo, pick, items = {[itemId] = n}. The amounts are on the settings window
     (Options.lua) too.
 ]]
 
@@ -70,7 +74,36 @@ function R.Wants()
     char.restock = char.restock or {}
     local w = char.restock
     w.items = w.items or {}
+    w.pick = w.pick or {}
     return w
+end
+
+-- The item of a kind the player chose to buy, or nil (the best the merchant has).
+function R:Pick(kind)
+    return tonumber(R.Wants().pick[kind])
+end
+
+-- Chooses the item of a kind (nil: back to the best the merchant has). -> the words to show.
+function R:SetPick(kind, id)
+    local w = R.Wants()
+    id = tonumber(id)
+    w.pick[kind] = id
+    local label = KP.T("o_" .. kind)
+    if not id then return KP.T("r_pick_auto", label) end
+    return KP.T("r_pick_set", label, ItemName(id))
+end
+
+-- The item on the cursor: one of the bags ("item") or one of the merchant's window ("merchant", its index). -> id or nil.
+function R.CursorItem()
+    if not GetCursorInfo then return nil end
+    local kind, a = GetCursorInfo()
+    if kind == "item" then return tonumber(a) end
+    if kind == "merchant" and a then
+        local id = _G.GetMerchantItemID and _G.GetMerchantItemID(a)
+        if not id and _G.GetMerchantItemLink then id = IdOf(_G.GetMerchantItemLink(a)) end
+        return tonumber(id)
+    end
+    return nil
 end
 
 -- ----------------------------------------------------------------------------
@@ -222,7 +255,17 @@ function R:Restock(auto)
     end
     for _, kind in ipairs({"drink", "food", "ammo"}) do
         local want = tonumber(wants[kind]) or 0
-        if want > 0 and (kind ~= "ammo" or ammoSub) then
+        -- the player's own item of the kind, where this merchant sells it
+        local pick = tonumber(wants.pick[kind])
+        local picked
+        if want > 0 and pick and not wants.items[pick] then
+            for _, g in ipairs(goods) do
+                if not picked and g.id == pick then picked = g end
+            end
+        end
+        if picked then
+            Buy(picked, want - ItemCount(pick))
+        elseif want > 0 and (kind ~= "ammo" or ammoSub) then
             local candidates = {}
             for _, g in ipairs(goods) do
                 if self:KindOf(g.id, g.info, ammoSub) == kind then candidates[#candidates + 1] = g end
@@ -257,6 +300,10 @@ function R:BuildButton()
         GameTooltip:AddLine(KP.T("r_tip_title"), 1, 1, 1)
         GameTooltip:AddLine(KP.T("r_tip_amounts", tonumber(w.drink) or 0, tonumber(w.food) or 0,
             tonumber(w.ammo) or 0), 0.8, 0.9, 1)
+        for _, kind in ipairs({"drink", "food", "ammo"}) do
+            local id = tonumber(w.pick[kind])
+            if id then GameTooltip:AddLine(string.format("%s: %s", KP.T("o_" .. kind), ItemName(id)), 0.8, 0.9, 1) end
+        end
         for id, n in pairs(w.items) do GameTooltip:AddLine(string.format("%s: %d", ItemName(id), n), 0.8, 0.9, 1) end
         GameTooltip:AddLine(KP.T("r_tip_hint"), 0.6, 0.6, 0.6, true)
         GameTooltip:Show()

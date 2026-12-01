@@ -305,7 +305,7 @@ class BuffsTest(unittest.TestCase):
         self.assertFalse(self.lua.eval("KorumProvisionsBuffweapon:IsShown()"))     # on, and enough in the bags
         self.assertTrue(self.lua.eval("KorumProvisionsBuffpot:IsShown()"))           # off
 
-    def test_the_strip_is_never_touched_in_combat(self):
+    def test_a_hidden_strip_waits_for_the_end_of_the_fight(self):
         self.lua.execute("QM.db.profile.buffs = {onlyMissing = true}; WEAPON = true; BAGS[2871] = 4; BAGS[2454] = 9; BAGS[5480] = 12")
         self.lua.execute("AURAS = {{name = 'x', spellId = 9000, icon = 1}, {name = 'Well Fed', spellId = 2, icon = 2}}")
         self.call(self.B, "Refresh")
@@ -316,6 +316,28 @@ class BuffsTest(unittest.TestCase):
         self.lua.execute("COMBAT = false")
         self.call(self.B, "Refresh")
         self.assertTrue(self.lua.eval("KorumProvisionsStrip:IsShown()"))
+
+    def test_in_combat_the_icons_are_drawn_again_but_not_shown_hidden_or_moved(self):
+        self.lua.execute("BAGS[2454] = 9; BAGS[5480] = 12")
+        self.lua.execute("AURAS = {{name = 'x', spellId = 9000, icon = 1}, {name = 'Well Fed', spellId = 2, icon = 2}}")
+        self.call(self.B, "Refresh")
+        pot = "KorumProvisionsBuffpot"
+        self.assertFalse(self.lua.eval(pot + ".icon._desat or false"))
+        self.lua.execute(pot + ".icon.SetDesaturated = function(self, v) self._desat = v end")
+        shown = self.lua.eval("KorumProvisionsBuffweapon:IsShown()")
+        # a fight: an elixir drunk, the effect ends, the count and the colour follow
+        self.lua.execute("COMBAT = true; BAGS[2454] = 8; AURAS = {{name = 'Well Fed', spellId = 2, icon = 2}}")
+        self.call(self.B, "Refresh")
+        self.assertTrue(self.lua.eval(pot + ".count:GetText()").startswith("8/"))
+        self.assertTrue(self.lua.eval(pot + ".icon._desat"))                         # off: red
+        self.assertEqual(self.lua.eval("KorumProvisionsBuffweapon:IsShown()"), shown)  # nothing shown or hidden
+        # an aura the game hides in a fight is not an effect that ended
+        self.lua.execute("AURAS = {{name = 'x', spellId = 9000, icon = 1}}; COMBAT = false")
+        self.call(self.B, "Refresh")
+        self.lua.execute("COMBAT = true; issecretvalue = function(v) return v == 'S' end")
+        self.lua.execute("AURAS = {{name = 'S', spellId = 'S', icon = 'S'}}")
+        self.call(self.B, "Refresh")
+        self.assertFalse(self.lua.eval(pot + ".icon._desat"))
 
     def test_a_potion_none_asked_for_is_not_red(self):
         self.lua.execute("QM.db.profile.buffs = {potions = 0}")

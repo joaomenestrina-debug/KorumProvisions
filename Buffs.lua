@@ -542,7 +542,10 @@ end
 local function PlayerAuras()
     local out = {}
     local function Add(name, spellId, icon, expires)
-        if issecretvalue and (issecretvalue(name) or issecretvalue(spellId) or issecretvalue(icon)) then return end
+        if issecretvalue and (issecretvalue(name) or issecretvalue(spellId) or issecretvalue(icon)) then
+            out.hidden = true
+            return
+        end
         out[#out + 1] = {name = type(name) == "string" and name:lower() or "", spellId = spellId, icon = icon, expires = expires}
     end
     if C_UnitAuras and C_UnitAuras.GetAuraDataByIndex then
@@ -675,7 +678,7 @@ function B:Status(plan)
     plan = plan or self:Plan()
     if not plan then return nil end
     local auras = PlayerAuras()
-    local out = {}
+    local out = {aurasHidden = auras.hidden}
     for _, slot in ipairs(SLOTS) do
         local item = plan[slot]
         if item then
@@ -1107,11 +1110,56 @@ local function Minutes(expires)
     return string.format("%ds", math.floor(left))
 end
 
--- Draws the strip from the state; the secure part (what a click does) only out of combat.
+-- The look of one icon from its state: the item's picture, the colour of its edge, the count and the time left. None of it is
+-- secure, so it is drawn in a fight too.
+local function Paint(b, s)
+    local short = s.count < (s.need or 0)
+    b.icon:SetTexture(ItemIcon(s.item))
+    local c = s.upgrade and DESIGN.warn or (s.active == true and DESIGN.on or (s.active == false and DESIGN.off or DESIGN.unknown))
+    local off = s.active == false
+    if s.stockOnly then
+        -- the potion: green with enough, amber while short, red with none
+        local none = s.count == 0 and (s.need or 0) > 0
+        c = none and DESIGN.off or (short and DESIGN.warn or DESIGN.on)
+        off = none
+    end
+    b.border:SetColorTexture(c[1], c[2], c[3], 1)
+    b.icon:SetDesaturated(off)
+    b.icon:SetAlpha(off and 0.6 or 1)
+    -- what the bags hold over what a session asks for: red while short
+    b.count:SetText(string.format("%d/%d", s.count, s.need or 0))
+    if short then b.count:SetTextColor(1, 0.5, 0.45) else b.count:SetTextColor(0.6, 0.92, 0.66) end
+    b.time:SetText(Minutes(s.expires))
+    b.haveItem = s.count > 0
+end
+
+-- In a fight: the icons on the strip are drawn again (colour, count, time), but none is shown, hidden or moved and what a
+-- click does stays (the icons are secure buttons: the game blocks that in a fight). Those wait for the fight's end. An aura
+-- the game hides from addons in a fight is not taken for an effect that ended: the icon keeps what it showed.
+function B:RefreshInCombat()
+    local f = self.frame
+    local prev = self.status
+    if not (f and prev and Settings().enabled and Settings().hud) then return end
+    local plan = self:Plan()
+    local status = plan and self:Status(plan)
+    if not status then return end
+    for _, slot in ipairs(SLOTS) do
+        local b, s, p = f.buttons[slot], status[slot], prev[slot]
+        if s and p and status.aurasHidden and s.active == false and p.active == true then
+            s.active, s.expires = true, p.expires
+        end
+        if s and b and b:IsShown() then
+            Paint(b, s)
+            if not (p and p.item == s.item) then b.pending = true end
+        end
+        if not s then status[slot] = p end
+    end
+    self.status = status
+end
+
+-- Draws the strip from the state; the secure part (shown, hidden, moved, what a click does) only out of combat.
 function B:Refresh()
-    -- in combat the auras may be hidden from addons and nothing secure can change (the icons are secure buttons, and showing,
-    -- hiding or moving them is blocked): the strip stays as it was, and is drawn again when the fight ends
-    if InCombatLockdown and InCombatLockdown() then return end
+    if InCombatLockdown and InCombatLockdown() then return self:RefreshInCombat() end
     local plan = Settings().enabled and self:Plan() or nil
     if not plan or not Settings().hud then
         if self.frame then self.frame:Hide() end
@@ -1135,24 +1183,7 @@ function B:Refresh()
             b:ClearAllPoints()
             b:SetPoint("LEFT", f, "LEFT", PAD + x * (SIZE + GAP), 8)
             x = x + 1
-            b.icon:SetTexture(ItemIcon(s.item))
-            local c = s.upgrade and DESIGN.warn or (s.active == true and DESIGN.on or (s.active == false and DESIGN.off or DESIGN.unknown))
-            local off = s.active == false
-            if s.stockOnly then
-                -- the potion: green with enough, amber while short, red with none
-                local none = s.count == 0 and (s.need or 0) > 0
-                c = none and DESIGN.off or (short and DESIGN.warn or DESIGN.on)
-                off = none
-            end
-            b.border:SetColorTexture(c[1], c[2], c[3], 1)
-            b.icon:SetDesaturated(off)
-            b.icon:SetAlpha(off and 0.6 or 1)
-            -- what the bags hold over what a session asks for: red while short
-            b.count:SetText(string.format("%d/%d", s.count, s.need or 0))
-            if short then b.count:SetTextColor(1, 0.5, 0.45) else b.count:SetTextColor(0.6, 0.92, 0.66) end
-
-            b.time:SetText(Minutes(s.expires))
-            b.haveItem = s.count > 0
+            Paint(b, s)
             if not inCombat then
                 local macro = s.count > 0 and UseMacro(slot, s.item) or nil
                 b:SetAttribute("type", macro and "macro" or nil)

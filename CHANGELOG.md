@@ -1,3 +1,7 @@
+**1.2.1**
+- The strip keeps up in a fight: colours, counts and times change as effects end and items are used. Icons that
+  appear or go, and what a click uses, still wait for the end of the fight (the game blocks them in combat).
+
 **1.2.0**
 - The settings are in a window of their own, like the other Korum addons: it stays open beside your bags, so their
   items can be dragged onto the squares. Options > AddOns keeps a button that opens it.

@@ -3,6 +3,8 @@
   items can be dragged onto the squares. Options > AddOns keeps a button that opens it.
 - Restock: drag onto the square of drink, food or ammo the very item to buy (from your bags or from the merchant's
   window); it is bought where it is sold. Empty, the best the merchant has, as before.
+- When Restock has nothing to buy because the bags already hold enough, it says how many you have and how many
+  were asked for.
 - Up to three items of your own per slot: the first one in your bags is used, and they count together.
 - Hide any slot from the strip.
 - Healing potion slot (off until shown): how many to carry.

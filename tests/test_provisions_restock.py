@@ -106,6 +106,13 @@ class RestockTest(unittest.TestCase):
         self.call(self.B, "Restock")
         self.assertEqual(self.lua.eval("#BOUGHT"), 0)
 
+    def test_nothing_bought_because_the_bags_already_have_more_says_how_many(self):
+        self.merchant()
+        self.lua.execute("PRINTS = {}; KP.db.char.restock = {ammo = 1000, pick = {ammo = 9003}}; BAGS[9003] = 1240")
+        self.call(self.B, "Restock")
+        self.assertEqual(self.lua.eval("#BOUGHT"), 0)
+        self.assertIn("Munição (caçador): você tem 1240 (pedido: 1000)", self.lua.eval("PRINTS[1]"))
+
     def test_the_item_is_taken_from_the_bags_or_from_the_merchants_window(self):
         self.merchant()
         self.lua.execute("GetCursorInfo = function() return CUR[1], CUR[2] end; CUR = {'item', 4540}")

@@ -243,6 +243,11 @@ function R:Restock(auto)
     local goods = MerchantGoods()
     local money = _G.GetMoney and _G.GetMoney() or 0
     local bought = {}
+    -- what was already at its amount, to say so when nothing is bought: "Ammo: you have 1240 (asked: 1000)"
+    local enough = {}
+    local function Enough(label, have, want)
+        if want > 0 and have >= want then enough[#enough + 1] = KP.T("r_enough", label, have, want) end
+    end
     local function Buy(good, need)
         local calls = R.PlanPurchase(need, good.perBuy, good.maxStack, good.price, money, good.available)
         local got = 0
@@ -264,25 +269,38 @@ function R:Restock(auto)
             end
         end
         if picked then
-            Buy(picked, want - ItemCount(pick))
+            local have = ItemCount(pick)
+            Enough(KP.T("o_" .. kind), have, want)
+            Buy(picked, want - have)
         elseif want > 0 and (kind ~= "ammo" or ammoSub) then
             local candidates = {}
             for _, g in ipairs(goods) do
                 if self:KindOf(g.id, g.info, ammoSub) == kind then candidates[#candidates + 1] = g end
             end
             local best = R.PickBest(candidates, level)
-            if best then Buy(best, want - self:CountKind(kind, ammoSub)) end
+            if best then
+                local have = self:CountKind(kind, ammoSub)
+                Enough(KP.T("o_" .. kind), have, want)
+                Buy(best, want - have)
+            end
         end
     end
     for id, want in pairs(wants.items) do
         for _, g in ipairs(goods) do
-            if g.id == id then Buy(g, (tonumber(want) or 0) - ItemCount(id)) end
+            if g.id == id then
+                local have = ItemCount(id)
+                Enough(ItemName(id), have, tonumber(want) or 0)
+                Buy(g, (tonumber(want) or 0) - have)
+            end
         end
     end
     -- the elixirs, stones, oils, potions and leveling foods of the strip are not sold by merchants: they are bought at the
     -- Auction House (the button by its window, below)
     if #bought > 0 then Say(KP.T("r_done", table.concat(bought, ", ")))
-    elseif not auto then Say(KP.T("r_nothing")) end
+    elseif not auto then
+        if #enough > 0 then Say(KP.T("r_all_enough", table.concat(enough, "; ")))
+        else Say(KP.T("r_nothing")) end
+    end
 end
 
 -- ----------------------------------------------------------------------------

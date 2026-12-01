@@ -79,7 +79,8 @@ the tooltip tells you how much better the new one is.
 ![Restock](docs/images/4-restock.png)
 
 A button under the merchant window buys **drink, food and ammo** up to the amounts you choose (the best the merchant
-sells for your level).
+sells for your level). Want a particular one? Drag it onto the square of its row, from your bags or straight from the
+merchant's window, and that one is bought.
 
 ## At the Auction House
 
@@ -88,11 +89,12 @@ House window lists what the strip is short of, item by item and how many. With *
 goes on the Radar's *Leveling buffs* shopping list (and follows what is missing each time the Auction House opens), where
 they are bought within the prices you set.
 
-## Everything on one page
+## Everything in one window
 
 ![Settings](docs/images/settings-en.png)
 
-**Options > AddOns > Korum Provisions**, `/kp options`, or a right click on the tab of the strip: switches for the strip,
+`/kp options`, a right click on the tab of the strip, or the button in **Options > AddOns > Korum Provisions** opens
+a window of its own, which stays open beside your bags: switches for the strip,
 the warning and its sound, the hours of play, the spare for deaths, the druid's table, your own items, the restock
 amounts, the Auction House list and the language.
 

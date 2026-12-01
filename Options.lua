@@ -190,6 +190,10 @@ function O:Build()
     local slots = {"pot", "weapon", "food", "potion"}
     -- the pet's food only where the game tells the pet's happiness (without it the slot could never show)
     if class == "HUNTER" and GetPetHappiness then slots[#slots + 1] = "petfood" end
+    -- two free slots, for any item with an effect
+    slots[#slots + 1] = "extra1"
+    slots[#slots + 1] = "extra2"
+    local function Free(slot) return slot == "extra1" or slot == "extra2" end
     card, y = Kit.Card(p, y, WIDTH, T("o_card_items"), 22 + #slots * ROW)
     rowY = 0
     local itemsNote = Kit.Text(card.content, 10, C.textMuted)
@@ -210,7 +214,7 @@ function O:Build()
         local r = CreateFrame("Frame", nil, card.content)
         r:SetSize(WIDTH - 24, ROW - 6)
         r:SetPoint("TOPLEFT", 0, rowY)
-        local default = Kit.Button(r, 90, 24, T("o_items_default"), function()
+        local default = Kit.Button(r, 90, 24, T(Free(slot) and "o_items_clear" or "o_items_default"), function()
             local _, msg = Buffs() and Buffs():SetCustom(slot, nil)
             if msg then KP:Say(msg) end
             r:Sync()
@@ -321,11 +325,13 @@ function O:Build()
             elseif #own > 0 then
                 local live = B:Plan()
                 local using = live and live[slot] or own[1]
-                what:SetText(T("o_items_mine", B.ItemName(using)))
+                what:SetText(T("o_items_mine_dur", B.ItemName(using), B:Duration(slot, using)))
             elseif table_item then
                 what:SetText(T("o_items_table", B.ItemName(table_item)))
             elseif slot == "petfood" then
                 what:SetText(T("o_items_pet"))
+            elseif Free(slot) then
+                what:SetText(T("o_items_extra"))
             else
                 what:SetText(T("o_items_none"))
             end

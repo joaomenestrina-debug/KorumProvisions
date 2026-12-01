@@ -1,3 +1,11 @@
+**1.3.0**
+- Two free slots, Extra 1 and Extra 2: drop any item with an effect there (a scroll, another elixir) and it gets its own
+  icon on the strip, lit while its effect is on.
+- An item you drop counts with its own duration, not the one of the item that was in the slot: it is read from the
+  item's description and, once the effect is on, from the game itself. The settings show it next to the item.
+- With an elixir of your own in the Elixir slot, only your elixir turns the icon green.
+- The strip shows the time left on the weapon buff and the food too, not only on the elixir.
+
 **1.2.1**
 - The strip keeps up in a fight: colours, counts and times change as effects end and items are used. Icons that
   appear or go, and what a click uses, still wait for the end of the fight (the game blocks them in combat).

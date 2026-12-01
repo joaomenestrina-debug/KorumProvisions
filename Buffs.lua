@@ -36,8 +36,13 @@
     An item of the table keeps what the table knows of it (a scope stays a scope).
 
     Two more slots: the healing potion (only a count to carry, no effect to watch; off until shown) and, for a hunter whose
-    game tells the pet's happiness, the pet's food (the player's own item; on while the pet is happy). Any slot can be hidden
-    from the strip (char.show). With profile.buffs.onlyMissing the strip shows only what is off or short.
+    game tells the pet's happiness, the pet's food (the player's own item; on while the pet is happy). And two free ones
+    (extra1, extra2): empty until the player drops any item with an effect there (a scroll, another elixir); on while its
+    aura is. Any slot can be hidden from the strip (char.show). With profile.buffs.onlyMissing the strip shows only what is
+    off or short.
+
+    How long a player's item lasts is its own, not the slot's: what the game showed of its effect once it was on
+    (char.durations[id], minutes), else what its description says ("for 1 hour"), else the slot's figure.
 
     Settings (profile.buffs): enabled, warn, hud, sound, point {p, x, y}, druid ("feral" | "caster"). On the screen: the settings window
     (Options.lua; a right click on the strip's tab opens it). /kp [on|off|warn|hud|feral|caster|reset]
@@ -236,7 +241,7 @@ function B:DescribeCandidates(ids)
 end
 
 -- How long each effect lasts (minutes), for the number to carry; an item may say its own (dur).
-local DURATION = {pot = 60, weapon = 30, food = 15, petfood = 30}
+local DURATION = {pot = 60, weapon = 30, food = 15, petfood = 30, extra1 = 60, extra2 = 60}
 
 -- What the item asks for: the client's figure, or the one written above.
 local function MinLevel(item)
@@ -256,7 +261,7 @@ function B.Pick(list, level)
     return list[#list]
 end
 
-local SLOTS = {"pot", "weapon", "food", "potion", "petfood"}
+local SLOTS = {"pot", "weapon", "food", "potion", "petfood", "extra1", "extra2"}
 B.SLOTS = SLOTS
 local function SlotLabel(slot) return T("slot_" .. slot) end
 local function SlotEffect(slot) return T("eff_" .. slot) end
@@ -344,7 +349,7 @@ function B:CustomItem(slot)
     return list and list[1] or nil
 end
 
-local VALID = {pot = true, weapon = true, food = true, potion = true, petfood = true}
+local VALID = {pot = true, weapon = true, food = true, potion = true, petfood = true, extra1 = true, extra2 = true}
 
 -- Puts an item of the player's in a slot: at `index` of its list (replacing what is there), or at the end. Without an id it
 -- takes out the item at `index`, or the whole list (back to the table's). -> true, or false; and the words to show.
@@ -386,7 +391,7 @@ function B:SetCustom(slot, id, index)
 end
 
 -- Whether a slot is on the strip (char.show; the healing potion starts hidden).
-local SHOWN = {pot = true, weapon = true, food = true, potion = false, petfood = true}
+local SHOWN = {pot = true, weapon = true, food = true, potion = false, petfood = true, extra1 = true, extra2 = true}
 function B:SlotShown(slot)
     local show = Char().show
     local v = show and show[slot]
@@ -491,14 +496,14 @@ end
 function B:Recommended(slot, item)
     if slot == "potion" then return math.max(0, tonumber(Settings().potions) or 5) end
     local hours = tonumber(Settings().hours) or 2
-    local minutes = (item and item.dur) or DURATION[slot] or 60
+    local minutes = self:Duration(slot, item)
     return math.max(1, math.ceil(hours * 60 / minutes)) + self:Reserve(slot)
 end
 
 -- A spare for each death: the elixir and the food go away when the character dies (the weapon buff stays), so a few more of
 -- them are carried than the hours alone ask for (profile.buffs.reserve, 2).
 function B:Reserve(slot)
-    if slot ~= "pot" and slot ~= "food" then return 0 end
+    if slot ~= "pot" and slot ~= "food" and slot ~= "extra1" and slot ~= "extra2" then return 0 end
     return math.max(0, tonumber(Settings().reserve) or 2)
 end
 
@@ -538,27 +543,32 @@ function B:Count(item)
     return total
 end
 
--- The helpful auras of the player: {name (lower), spellId, icon, expires}.
+local function Now() return GetTime and GetTime() or 0 end
+
+-- The helpful auras of the player: {name (lower), spellId, icon, expires, duration (seconds)}.
 local function PlayerAuras()
     local out = {}
-    local function Add(name, spellId, icon, expires)
+    local function Add(name, spellId, icon, expires, duration)
         if issecretvalue and (issecretvalue(name) or issecretvalue(spellId) or issecretvalue(icon)) then
             out.hidden = true
             return
         end
-        out[#out + 1] = {name = type(name) == "string" and name:lower() or "", spellId = spellId, icon = icon, expires = expires}
+        if issecretvalue and issecretvalue(expires) then expires = nil end
+        if issecretvalue and issecretvalue(duration) then duration = nil end
+        out[#out + 1] = {name = type(name) == "string" and name:lower() or "", spellId = spellId, icon = icon, expires = expires,
+            duration = tonumber(duration)}
     end
     if C_UnitAuras and C_UnitAuras.GetAuraDataByIndex then
         for i = 1, 40 do
             local ok, a = pcall(C_UnitAuras.GetAuraDataByIndex, "player", i, "HELPFUL")
             if not ok or not a then break end
-            Add(a.name, a.spellId, a.icon, a.expirationTime)
+            Add(a.name, a.spellId, a.icon, a.expirationTime, a.duration)
         end
     elseif UnitBuff then
         for i = 1, 40 do
-            local name, icon, _, _, _, expires, _, _, _, spellId = UnitBuff("player", i)
+            local name, icon, _, _, duration, expires, _, _, _, spellId = UnitBuff("player", i)
             if not name then break end
-            Add(name, spellId, icon, expires)
+            Add(name, spellId, icon, expires, duration)
         end
     end
     return out
@@ -584,6 +594,83 @@ local function ElixirAura(item)
     cached = {name = type(spellName) == "string" and spellName:lower() or "", spellId = spellId, icon = icon}
     auraOf[item.id] = cached
     return cached
+end
+
+-- ============================================================================
+-- How long an item lasts
+-- ============================================================================
+
+-- The longest time a text tells, in minutes ("for 1 hour", "por 30 min", "15 Min."), or nil; seconds are left out (the
+-- eating of a food: "over 21 sec").
+local UNIT_PREFIX = {{"hour", 60}, {"hora", 60}, {"heure", 60}, {"stunde", 60}, {"minut", 1}}
+local UNIT_EXACT = {h = 60, hr = 60, hrs = 60, std = 60, ora = 60, ore = 60, min = 1, mins = 1}
+function B.ParseMinutes(text)
+    if type(text) ~= "string" then return nil end
+    local best
+    for n, unit in text:lower():gmatch("(%d+)%s*(%a+)") do
+        local per = UNIT_EXACT[unit]
+        if not per then
+            for _, u in ipairs(UNIT_PREFIX) do
+                if unit:sub(1, #u[1]) == u[1] then per = u[2]; break end
+            end
+        end
+        local m = per and tonumber(n) * per
+        if m and m >= 1 and m <= 1440 and (not best or m > best) then best = m end
+    end
+    return best
+end
+
+local readMinutes = {}
+-- What the item's description says it lasts (its spell's text, else its tooltip), or nil while the game has not told.
+local function ItemMinutes(item)
+    local id = item and item.id
+    if not id then return nil end
+    if readMinutes[id] then return readMinutes[id] end
+    local m
+    local aura = ElixirAura(item)
+    if aura and aura.spellId then
+        local text
+        if C_Spell and C_Spell.GetSpellDescription then
+            local ok, t = pcall(C_Spell.GetSpellDescription, aura.spellId)
+            text = ok and t or nil
+        elseif GetSpellDescription then
+            local ok, t = pcall(GetSpellDescription, aura.spellId)
+            text = ok and t or nil
+        end
+        m = B.ParseMinutes(text)
+        if not m and C_Spell and C_Spell.RequestLoadSpellData then pcall(C_Spell.RequestLoadSpellData, aura.spellId) end
+    end
+    if not m and C_TooltipInfo and C_TooltipInfo.GetItemByID then
+        local ok, data = pcall(C_TooltipInfo.GetItemByID, id)
+        for _, line in ipairs(ok and data and data.lines or {}) do
+            local found = B.ParseMinutes(line.leftText)
+            if found and (not m or found > m) then m = found end
+        end
+    end
+    readMinutes[id] = m
+    return m
+end
+
+-- How long an item of a slot lasts, in minutes: what the game showed of its effect, the table's figure, what the item's own
+-- description says (an item of the player's), or the slot's.
+function B:Duration(slot, item)
+    local id = item and item.id
+    local learned = id and Char().durations and tonumber(Char().durations[id])
+    if learned then return learned end
+    if item and item.dur then return item.dur end
+    if item and item.mine then
+        local m = ItemMinutes(item)
+        if m then return m end
+    end
+    return DURATION[slot] or 60
+end
+
+-- An effect seen on: how long it lasts is kept for its item (seconds -> minutes).
+local function Learn(item, seconds)
+    if not (item and item.id and type(seconds) == "number" and seconds >= 60) then return end
+    local c = Char()
+    c.durations = c.durations or {}
+    c.durations[item.id] = math.floor(seconds / 60 + 0.5)
 end
 
 local function SameAura(aura, want)
@@ -620,9 +707,26 @@ function B.RangedScope()
     return enchant, SCOPE_ENCHANT[enchant]
 end
 
--- Is the effect of a slot on? true / false, nil when it cannot be told now.
+-- The aura of one of a list of items: true, the aura and the item; false when none is on; nil when no item's aura is known.
+local function ListAura(list, auras)
+    local known = false
+    for _, item in ipairs(list or {}) do
+        local want = ElixirAura(item)
+        if want then
+            known = true
+            for _, a in ipairs(auras) do
+                if SameAura(a, want) then return true, a, item end
+            end
+        end
+    end
+    if known then return false end
+    return nil
+end
+
+-- Is the effect of a slot on? true / false, nil when it cannot be told now; then the aura seen and the item it is of.
 function B:Active(slot, plan, auras)
     auras = auras or PlayerAuras()
+    local own = plan and plan.lists and plan.lists[slot]
     if slot == "weapon" and plan and plan.weapon and plan.weapon.scope then
         local link = GetInventoryItemLink and GetInventoryItemLink("player", 18)
         if not link then return nil end                       -- no ranged weapon: nothing to tell
@@ -630,24 +734,21 @@ function B:Active(slot, plan, auras)
         return enchant > 0
     elseif slot == "weapon" then
         if not GetWeaponEnchantInfo then return nil end
-        local ok, hasMain = pcall(GetWeaponEnchantInfo)
+        local ok, hasMain, ms = pcall(GetWeaponEnchantInfo)
         if not ok then return nil end
+        if hasMain and type(ms) == "number" and not (issecretvalue and issecretvalue(ms)) and ms > 0 then
+            return true, {expires = Now() + ms / 1000}
+        end
         return hasMain and true or false
     elseif slot == "food" then
         for _, a in ipairs(auras) do
             for _, w in ipairs(WELL_FED) do
-                if a.name:find(w, 1, true) then return true end
+                if a.name:find(w, 1, true) then return true, a end
             end
         end
         -- a food of the player's that gives an aura of its own (not Well Fed)
-        for _, it in ipairs(plan and plan.lists and plan.lists.food or {}) do
-            local own = ElixirAura(it)
-            if own then
-                for _, a in ipairs(auras) do
-                    if SameAura(a, own) then return true end
-                end
-            end
-        end
+        local on, a, it = ListAura(own, auras)
+        if on then return true, a, it end
         return false
     elseif slot == "potion" then
         return nil                                             -- only a count to carry
@@ -656,19 +757,11 @@ function B:Active(slot, plan, auras)
         if not h then return nil end
         return h >= 3
     elseif slot == "pot" then
-        local known = false
-        for _, item in ipairs(ClassElixirs(plan.key)) do
-            local want = ElixirAura(item)
-            if want then
-                known = true
-                for _, a in ipairs(auras) do
-                    if SameAura(a, want) then return true end
-                end
-            end
-        end
-        -- any aura that is the icon of the sheet's elixir counts too; nothing to compare with: cannot tell
-        if not known then return nil end
-        return false
+        -- the player's own elixirs when they chose some (a scroll in that slot is not on because a table's elixir is), else
+        -- any elixir of the sheet for the class; nothing to compare with: cannot tell
+        return ListAura(own or ClassElixirs(plan.key), auras)
+    elseif slot == "extra1" or slot == "extra2" then
+        return ListAura(own, auras)
     end
     return nil
 end
@@ -684,7 +777,11 @@ function B:Status(plan)
         if item then
             local count = 0
             for _, it in ipairs(plan.lists and plan.lists[slot] or {item}) do count = count + self:Count(it) end
-            local state = {slot = slot, item = item, count = count, active = self:Active(slot, plan, auras),
+            local active, aura, seen = self:Active(slot, plan, auras)
+            -- the effect seen: how long it lasts is kept for its item (the food's Well Fed for the slot's item)
+            if aura and aura.duration then Learn(seen or item, aura.duration) end
+            local state = {slot = slot, item = item, count = count, active = active,
+                expires = aura and aura.expires or nil,
                 need = self:Recommended(slot, item), options = plan.options and plan.options[slot],
                 custom = plan.custom and plan.custom[slot] or nil, list = plan.lists and plan.lists[slot] or nil,
                 tablePick = plan.picks and plan.picks[slot] or nil,
@@ -695,14 +792,6 @@ function B:Status(plan)
                 state.applied = dmg
                 state.upgrade = state.active == true and dmg ~= nil and item.dmg ~= nil and dmg < item.dmg
                 state.need = (state.active == false or state.upgrade) and 1 or 0
-            end
-            if slot == "pot" and state.active then
-                for _, it in ipairs(ClassElixirs(plan.key)) do
-                    local want = ElixirAura(it)
-                    for _, a in ipairs(auras) do
-                        if want and SameAura(a, want) then state.expires = a.expires end
-                    end
-                end
             end
             out[slot] = state
         end
@@ -842,7 +931,6 @@ local function Toast(text)
     end
 end
 
-local function Now() return GetTime and GetTime() or 0 end
 
 -- Tells what is off. `force`: also the ones already told (login, a level-up, a death).
 function B:Warn(force)
@@ -981,7 +1069,7 @@ local function BuildButton(frame, index, slot)
                 s.count < (s.need or 0) and 0.55 or 0.9, s.count < (s.need or 0) and 0.45 or 1, true)
         else
             GameTooltip:AddLine(T("tip_rec", s.need or 0, hours,
-                (s.item.dur or DURATION[self.slot] or 60), spare > 0 and T("tip_spare", spare) or "", s.count),
+                B:Duration(self.slot, s.item), spare > 0 and T("tip_spare", spare) or "", s.count),
                 s.count < (s.need or 0) and 1 or 0.8, s.count < (s.need or 0) and 0.55 or 0.9, s.count < (s.need or 0) and 0.45 or 1, true)
         end
         if s.custom then

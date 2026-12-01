@@ -150,7 +150,7 @@ class BuffsTest(unittest.TestCase):
 
     # ------------------------------------------------------------------ the effects
     def active(self, slot):
-        return self.lua.eval(f"function() return QM.Buffs:Active('{slot}', QM.Buffs:Plan()) end")()
+        return self.lua.eval(f"function() return (QM.Buffs:Active('{slot}', QM.Buffs:Plan())) end")()
 
     def test_food_is_well_fed_in_any_language(self):
         self.assertFalse(self.active("food"))
@@ -298,6 +298,50 @@ class BuffsTest(unittest.TestCase):
         self.lua.execute("BAGS[4540] = 5")
         self.call(self.B, "Refresh")
         self.assertEqual(self.lua.eval("KorumProvisionsBuffpetfood")._attr["macrotext"], "/cast Alimentar Ajudante\n/use item:4540")
+
+    def test_two_free_slots_take_any_item_with_an_effect(self):
+        self.assertIsNone(self.plan().extra1)                                        # empty: not on the strip
+        self.lua.execute("SPELLS[3012] = {'Agilidade', 8115}; ICONS[3012] = 131")
+        self.call(self.B, "SetCustom", "extra1", 3012)
+        self.assertEqual(self.plan().extra1.id, 3012)
+        self.assertFalse(self.active("extra1"))
+        self.lua.execute("AURAS = {{name = 'agilidade', spellId = 8115, icon = 131, expirationTime = NOW + 1500, duration = 1800}}")
+        self.assertTrue(self.active("extra1"))
+        self.lua.execute("BAGS[3012] = 2")
+        self.call(self.B, "Refresh")
+        b = self.lua.eval("KorumProvisionsBuffextra1")
+        self.assertTrue(b.IsShown(b))
+        self.assertEqual(b._attr["macrotext"], "/use item:3012")
+        self.assertEqual(b.time._text, "25m")
+        # it lasts 30 min (what the game showed): 2 h ask for 4, and 2 spare for the deaths
+        self.assertEqual(self.lua.eval("QM.Buffs.status.extra1.need"), 6)
+        self.assertIsNone(self.plan().extra2)
+
+    def test_a_dropped_item_counts_with_its_own_duration_not_the_slots(self):
+        # an elixir of the player's whose description says 2 hours, in the Elixir slot (the table's last 1 hour)
+        self.lua.execute("""
+            SPELLS[9100] = {'Elixir Grande', 9101}
+            C_Spell = {GetSpellDescription = function(id) return id == 9101 and 'Aumenta a agilidade em 25 por 2 horas.' or '' end}
+        """)
+        self.call(self.B, "SetCustom", "pot", 9100)
+        self.assertEqual(self.call(self.B, "Duration", "pot", self.plan().pot), 120)
+        self.assertEqual(self.call(self.B, "Recommended", "pot", self.plan().pot), 3)    # 2 h: 1, and 2 spare
+        # once on, what the game shows wins, and is kept
+        self.lua.execute("AURAS = {{name = 'elixir grande', spellId = 9101, icon = 1, expirationTime = NOW + 60, duration = 5400}}")
+        self.call(self.B, "Status")
+        self.assertEqual(self.lua.eval("QM.db.char.durations[9100]"), 90)
+        self.assertEqual(self.call(self.B, "Duration", "pot", self.plan().pot), 90)
+        # a table's elixir on does not stand for the player's own choice
+        self.lua.execute("AURAS = {{name = 'força menor', spellId = 9000, icon = 111}}")
+        self.assertFalse(self.active("pot"))
+
+    def test_the_time_a_description_tells(self):
+        f = self.lua.eval("QM.Buffs.ParseMinutes")
+        self.assertEqual(f("Increases Agility by 25 for 1 hour."), 60)
+        self.assertEqual(f("Restores 552 health over 21 sec. Well fed: +10 Stamina for 15 min."), 15)
+        self.assertEqual(f("Aumenta o dano em 6 por 30 minutos."), 30)
+        self.assertEqual(f("Erhöht Beweglichkeit um 5. Hält 1 Std. an."), 60)
+        self.assertIsNone(f("Restores 552 health."))
 
     def test_only_what_is_missing_on_the_strip(self):
         self.lua.execute("QM.db.profile.buffs = {onlyMissing = true}; WEAPON = true; BAGS[2871] = 4")

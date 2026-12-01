@@ -97,6 +97,11 @@ L.en = {
     o_druid_auto = "By the talents", o_druid_feral = "Feral", o_druid_caster = "Caster",
     o_effects = "List the effects of the Forever items in the chat",
     slot_potion = "Healing potion", slot_petfood = "Pet food",
+    slot_extra1 = "Extra 1", slot_extra2 = "Extra 2",
+    eff_extra1 = "the extra item 1", eff_extra2 = "the extra item 2",
+    o_items_extra = "Empty: drop any item with an effect here",
+    o_items_clear = "Clear",
+    o_items_mine_dur = "%s (yours, %d min)",
     eff_potion = "the healing potions", eff_petfood = "your pet's food (it is not happy)",
     pet_choose = "your pet's food (not chosen yet)",
     tip_rec_potion = "Recommended: %d to carry. In the bags: %d.",
@@ -119,7 +124,8 @@ L.en = {
     o_card_items = "Your items",
     o_items_note = "Drag an item from your bags onto a square (or click it with the item on the cursor) to use it instead "
         .. "of the table's. Up to 3 per slot: the first one in your bags is used, and they count together. A right click "
-        .. "takes one out, Default puts back the table's item, Hide takes the slot off the strip. Kept for this character.",
+        .. "takes one out, Default puts back the table's item, Hide takes the slot off the strip. Each item counts with its own "
+        .. "duration. Kept for this character.",
     o_items_default = "Default",
     o_items_table = "%s (the table's)",
     o_items_mine = "%s (yours)",
@@ -236,6 +242,11 @@ L.pt = {
     o_druid_auto = "Pelos talentos", o_druid_feral = "Feral", o_druid_caster = "Lançador",
     o_effects = "Listar no chat os efeitos dos itens do Forever",
     slot_potion = "Poção de vida", slot_petfood = "Comida do pet",
+    slot_extra1 = "Extra 1", slot_extra2 = "Extra 2",
+    eff_extra1 = "o item extra 1", eff_extra2 = "o item extra 2",
+    o_items_extra = "Vazio: solte aqui um item com efeito",
+    o_items_clear = "Limpar",
+    o_items_mine_dur = "%s (seu, %d min)",
     eff_potion = "as poções de vida", eff_petfood = "a comida do pet (ele não está feliz)",
     pet_choose = "a comida do pet (ainda não escolhida)",
     tip_rec_potion = "Recomendado: %d para levar. Nas bolsas: %d.",
@@ -258,7 +269,8 @@ L.pt = {
     o_card_items = "Seus itens",
     o_items_note = "Arraste um item das bolsas para um quadrado (ou clique nele com o item no cursor) para usá-lo no "
         .. "lugar do da tabela. Até 3 por espaço: vale o primeiro que estiver nas bolsas, e eles contam juntos. O clique "
-        .. "direito tira um, Padrão volta ao item da tabela, Esconder tira o espaço da faixa. Vale para este personagem.",
+        .. "direito tira um, Padrão volta ao item da tabela, Esconder tira o espaço da faixa. Cada item conta com a duração "
+        .. "dele. Vale para este personagem.",
     o_items_default = "Padrão",
     o_items_table = "%s (da tabela)",
     o_items_mine = "%s (seu)",

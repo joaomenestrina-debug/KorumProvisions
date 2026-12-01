@@ -77,7 +77,7 @@ class ProvisionsCore(unittest.TestCase):
         self.assertEqual(self.lua.eval("KorumProvisionsCharDB.custom.pot[1].id"), 9999)
         self.assertEqual(self.lua.eval("CURSOR[1]"), None)
         self.lua.execute(f"{row}:Sync()")
-        self.assertEqual(self.lua.eval(f"{row}.what._text"), "Meu Elixir (seu)")
+        self.assertEqual(self.lua.eval(f"{row}.what._text"), "Meu Elixir (seu, 60 min)")
 
     def test_card_titles_keep_their_accents_in_upper_case(self):
         self.load(False)

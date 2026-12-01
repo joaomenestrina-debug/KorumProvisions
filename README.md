@@ -56,12 +56,15 @@ Rather carry something else? Open the settings window (/kp options) beside your 
 and the strip uses it at every level: the count, the warning, the click and the Restock button follow it.
 
 - Up to **three per slot**: the first one in your bags is used, and they count together.
+- Each item counts with **its own duration**, read from the item and, once its effect is on, from the game itself.
 - **Hide** takes a slot off the strip; **Default** puts back the table's item.
 - Each character keeps its own.
 
 ## More on the strip
 
 - **Healing potion**: a fourth icon, off until you show it, with how many to carry (5 by default).
+- **Extra 1 and Extra 2**: two free slots for any item with an effect (a scroll, another elixir), each with its own
+  icon, green while its effect is on.
 - **Pet food** for hunters, when the game tells the pet's happiness: green while the pet is happy, a click feeds it.
 - **Only what is missing**: an icon goes away while its effect is on and the bags have enough.
 - **Before a dungeon**: the warning again when the queue pops and at a ready check.

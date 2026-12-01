@@ -231,7 +231,7 @@ class BuffsTest(unittest.TestCase):
         self.call(self.B, "Refresh")
         self.lua.execute("local b = KorumProvisionsBuffpot; b._scripts.OnEnter(b)")
         lines = [self.lua.eval(f"LINES[{i}]") for i in range(1, self.lua.eval("#LINES") + 1)]
-        self.assertIn("Sua escolha (página de opções).", lines)
+        self.assertIn("Sua escolha (janela de opções).", lines)
         self.assertIn("A tabela sugere: item2454", lines)
 
     def test_a_list_uses_the_first_in_the_bags_and_counts_them_together(self):

@@ -100,7 +100,7 @@ frame:SetScript("OnEvent", function(_, event, arg)
 end)
 
 -- ----------------------------------------------------------------------------
--- Slash commands (everything is also on the screen: the strip, the merchant button and the settings page)
+-- Slash commands (everything is also on the screen: the strip, the merchant button and the settings window)
 -- ----------------------------------------------------------------------------
 SLASH_KORUMPROVISIONS1 = "/kp"
 SLASH_KORUMPROVISIONS2 = "/provisions"

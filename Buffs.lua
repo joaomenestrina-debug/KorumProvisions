@@ -31,7 +31,7 @@
     enchantment. When the module cannot tell which aura an elixir gives (its data not loaded yet) it does not warn.
 
     The player's own items: a slot may take items of the player's instead of the table's (char.custom = {pot = {{id, name},
-    ...}, ...}, up to 3 per slot, per character), chosen on the settings page by dropping them from the bags; the first of the
+    ...}, ...}, up to 3 per slot, per character), chosen on the settings window by dropping them from the bags; the first of the
     list the bags hold is the one used, and they all count together. They stay at every level until put back to the table's.
     An item of the table keeps what the table knows of it (a scope stays a scope).
 
@@ -39,7 +39,7 @@
     game tells the pet's happiness, the pet's food (the player's own item; on while the pet is happy). Any slot can be hidden
     from the strip (char.show). With profile.buffs.onlyMissing the strip shows only what is off or short.
 
-    Settings (profile.buffs): enabled, warn, hud, sound, point {p, x, y}, druid ("feral" | "caster"). On the screen: the settings page
+    Settings (profile.buffs): enabled, warn, hud, sound, point {p, x, y}, druid ("feral" | "caster"). On the screen: the settings window
     (Options.lua; a right click on the strip's tab opens it). /kp [on|off|warn|hud|feral|caster|reset]
 ]]
 
@@ -200,7 +200,7 @@ B.BRACKETS = {15, 25, 35, 45, 55}
 local LAST_LEVEL = 60
 
 -- Consumables of Forever whose effect no site lists (alchemy and cooking of the Forever, from Korum Radar's recipes): the client
--- says what each one does, and /kp efeitos (or the button on the settings page) prints it, to place them in the table.
+-- says what each one does, and /kp efeitos (or the button on the settings window) prints it, to place them in the table.
 B.FOREVER_CANDIDATES = {247755, 250349, 250350, 250328, 250348, 250351, 250329, 250339, 250340, 250341, 250330, 250331, 250332,
     250353, 250354, 250342, 247754, 250932, 250938, 250080, 250068, 250071, 250072, 250073, 274971, 250074}
 

@@ -48,7 +48,18 @@ class ProvisionsCore(unittest.TestCase):
         self.assertIsNotNone(self.lua.eval("KorumProvisions.Buffs"))
         self.assertIsNone(self.lua.eval("KorumProvisions.DB"))                       # nothing to borrow
         self.assertIsNotNone(self.lua.eval("SlashCmdList.KORUMPROVISIONS"))
-        self.assertIsNotNone(self.lua.eval("KorumProvisions.Options.panel"))          # the settings page was built
+        self.assertIsNotNone(self.lua.eval("KorumProvisions.Options.panel"))          # the settings window was built
+        self.assertIsNotNone(self.lua.eval("KorumProvisions.Options.stub"))           # and its page in Options > AddOns
+
+    def test_the_settings_are_a_window_of_their_own(self):
+        self.load(False)
+        self.lua.execute("UISpecialFrames = UISpecialFrames or {}")
+        w = "KorumProvisions.Options.panel"
+        self.assertFalse(self.lua.eval(w + ":IsShown()"))
+        self.lua.execute("SlashCmdList.KORUMPROVISIONS('opcoes')")
+        self.assertTrue(self.lua.eval(w + ":IsShown()"))
+        self.lua.execute("KorumProvisions.Options:Toggle()")
+        self.assertFalse(self.lua.eval(w + ":IsShown()"))
 
     def test_an_item_dropped_on_a_square_of_the_settings_takes_the_slot(self):
         self.load(False)

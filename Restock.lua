@@ -7,7 +7,7 @@
     set with /kp restock <item> <n>. It buys the best of each kind the merchant has for the level (the highest level that can be
     used, then the dearest), whole stacks, within the money and the merchant's stock. Nothing is bought without the click.
 
-    Per character (KorumProvisionsCharDB.restock): drink, food, ammo, items = {[itemId] = n}. The amounts are on the settings page
+    Per character (KorumProvisionsCharDB.restock): drink, food, ammo, items = {[itemId] = n}. The amounts are on the settings window
     (Options.lua) too.
 ]]
 

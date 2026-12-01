@@ -1,8 +1,10 @@
 --[[
-    Korum Provisions - the settings page
+    Korum Provisions - the settings window
 
-    One page in the game's settings (Options > AddOns > Korum Provisions), also opened by /kp opcoes and by a right click on the
-    tab of the strip. Korum's look: a header with the logo, and cards with an upper-case title (Kit.lua).
+    A window of its own, like the other Korum addons (movable, closed by Esc), opened by /kp opcoes, by a right click on the
+    tab of the strip and by the button of its page in Options > AddOns. Being its own window, the bags stay open beside it and
+    their items are dragged onto the squares of Seus itens. Korum's look: a header with the logo, and cards with an upper-case
+    title (Kit.lua).
 
         Buffs do leveling      on, warning, icons, sound
         Quantidades            hours of play per session (what "have/recommended" counts on), the druid's table, the Forever list
@@ -29,38 +31,98 @@ end
 local function W() return KP.Restock and KP.Restock.Wants() or {} end
 local function Redraw() if Buffs() then Buffs():Refresh() end end
 
+-- The window: a dark rounded frame, the header (logo, name, version, the close X), and the cards in a scroll under it.
+local HEADER = 52
+local function Window()
+    local height = math.floor(math.min(680, ((UIParent and UIParent.GetHeight and UIParent:GetHeight()) or 768) - 40))
+    local f = CreateFrame("Frame", "KorumProvisionsConfig", UIParent)
+    f:SetSize(WIDTH + 30 + 16 + 12, height)
+    f:SetPoint("CENTER")
+    f:SetFrameStrata("DIALOG")
+    f:SetFrameLevel(100)
+    f:SetMovable(true)
+    f:EnableMouse(true)
+    f:SetClampedToScreen(true)
+    f:RegisterForDrag("LeftButton")
+    f:SetScript("OnDragStart", function(self) self:StartMoving() end)
+    f:SetScript("OnDragStop", function(self) self:StopMovingOrSizing() end)
+    f:Hide()
+    Kit.Rounded(f, 10, C.bgDarkest[1], C.bgDarkest[2], C.bgDarkest[3], 0.97, 0.25)
+    if UISpecialFrames then table.insert(UISpecialFrames, "KorumProvisionsConfig") end
+
+    local header = CreateFrame("Frame", nil, f)
+    header:SetHeight(HEADER)
+    header:SetPoint("TOPLEFT", 4, -4)
+    header:SetPoint("TOPRIGHT", -4, -4)
+    local line = header:CreateTexture(nil, "ARTWORK")
+    line:SetHeight(1)
+    line:SetPoint("BOTTOMLEFT")
+    line:SetPoint("BOTTOMRIGHT")
+    line:SetColorTexture(C.accent[1], C.accent[2], C.accent[3], 0.6)
+    local logo = header:CreateTexture(nil, "ARTWORK")
+    logo:SetSize(30, 30)
+    logo:SetPoint("LEFT", 12, 0)
+    logo:SetTexture(Kit.LOGO)
+    local title = Kit.Text(header, 18, C.textWhite)
+    title:SetPoint("LEFT", logo, "RIGHT", 10, 1)
+    title:SetText("|cff40d9ceKorum|r Provisions")
+    local meta = (C_AddOns and C_AddOns.GetAddOnMetadata) or _G.GetAddOnMetadata
+    local version = meta and meta(addonName, "Version")
+    if version then
+        local v = Kit.Text(header, 10, C.gold)
+        v:SetPoint("LEFT", title, "RIGHT", 8, -1)
+        v:SetText("v" .. version)
+    end
+    local close = CreateFrame("Button", "KorumProvisionsConfigClose", header)
+    close:SetSize(28, 28)
+    close:SetPoint("RIGHT", -6, 0)
+    local closeBg = close:CreateTexture(nil, "BACKGROUND")
+    closeBg:SetAllPoints()
+    closeBg:SetColorTexture(0, 0, 0, 0)
+    local strokes = {}
+    for i, rot in ipairs({45, -45}) do
+        local s = close:CreateTexture(nil, "ARTWORK")
+        s:SetSize(12, 2)
+        s:SetPoint("CENTER")
+        s:SetColorTexture(0.5, 0.5, 0.5, 1)
+        if s.SetRotation then s:SetRotation(math.rad(rot)) end
+        strokes[i] = s
+    end
+    close:SetScript("OnEnter", function()
+        closeBg:SetColorTexture(C.error[1], C.error[2], C.error[3], 0.25)
+        for _, s in ipairs(strokes) do s:SetColorTexture(C.error[1], C.error[2], C.error[3], 1) end
+    end)
+    close:SetScript("OnLeave", function()
+        closeBg:SetColorTexture(0, 0, 0, 0)
+        for _, s in ipairs(strokes) do s:SetColorTexture(0.5, 0.5, 0.5, 1) end
+    end)
+    close:SetScript("OnClick", function() f:Hide() end)
+    return f
+end
+
 function O:Build()
     if self.panel then return self.panel end
-    local p = CreateFrame("Frame")
-    p.name = "Korum Provisions"
-    local scroll = CreateFrame("ScrollFrame", nil, p)
-    scroll:SetPoint("TOPLEFT", 0, -4)
-    scroll:SetPoint("BOTTOMRIGHT", -16, 4)
+    local outer = Window()
+    local scroll = CreateFrame("ScrollFrame", nil, outer)
+    scroll:SetPoint("TOPLEFT", 6, -(HEADER + 8))
+    scroll:SetPoint("BOTTOMRIGHT", -16, 8)
     local content = CreateFrame("Frame", nil, scroll)
     content:SetSize(WIDTH + 30, 900)
     scroll:SetScrollChild(content)
     local bar = Kit.ScrollBar(scroll, 5)
-    local outer = p
-    p = content
+    local p = content
     local syncs = {}
     local function Keep(row) syncs[#syncs + 1] = row end
 
-    -- the header: the logo, the name, one line of what it is
-    local logo = p:CreateTexture(nil, "ARTWORK")
-    logo:SetSize(28, 28)
-    logo:SetPoint("TOPLEFT", 14, -12)
-    logo:SetTexture(Kit.LOGO)
-    local title = Kit.Text(p, 18, C.textWhite)
-    title:SetPoint("LEFT", logo, "RIGHT", 10, 1)
-    title:SetText("|cff40d9ceKorum|r Provisions")
+    -- one line of what it is
     local sub = Kit.Text(p, 11, C.textGray)
-    sub:SetPoint("TOPLEFT", 16, -48)
+    sub:SetPoint("TOPLEFT", 16, -6)
     sub:SetWidth(WIDTH)
     sub:SetWordWrap(true)
     sub:SetText(T("o_sub"))
 
     -- the cards start under the line of what it is, however many lines it takes
-    local y = -48 - math.max(14, math.ceil(sub.GetStringHeight and sub:GetStringHeight() or 14)) - 14
+    local y = -6 - math.max(14, math.ceil(sub.GetStringHeight and sub:GetStringHeight() or 14)) - 14
     -- Buffs do leveling
     local card, rowY
     card, y = Kit.Card(p, y, WIDTH, T("o_card_buffs"), 6 * 42)
@@ -340,23 +402,42 @@ function O:Build()
     return outer
 end
 
+-- In Options > AddOns: a page with only the button that opens the window (the settings live in the window, where the bags
+-- can stay open beside them)
 function O:Register()
-    local p = self:Build()
+    self:Build()
+    if self.stub then return end
+    local stub = CreateFrame("Frame")
+    stub.name = "Korum Provisions"
+    local t = Kit.Text(stub, 16, C.accent)
+    t:SetPoint("TOPLEFT", 16, -16)
+    t:SetText("Korum Provisions")
+    local d = Kit.Text(stub, 12, C.textGray)
+    d:SetPoint("TOPLEFT", t, "BOTTOMLEFT", 0, -8)
+    d:SetWidth(WIDTH)
+    d:SetWordWrap(true)
+    d:SetText(T("o_stub"))
+    -- the game's options window is not closed from here (only the game's own interface may): the window opens above it
+    local b = Kit.Button(stub, 200, 26, T("o_open"), function() O:Open() end)
+    b:SetPoint("TOPLEFT", d, "BOTTOMLEFT", 0, -12)
+    if b.SetAccent then b:SetAccent(true) end
+    self.stub = stub
     if Settings and Settings.RegisterCanvasLayoutCategory and Settings.RegisterAddOnCategory then
-        local category = Settings.RegisterCanvasLayoutCategory(p, p.name)
+        local category = Settings.RegisterCanvasLayoutCategory(stub, stub.name)
         Settings.RegisterAddOnCategory(category)
         self.category = category
     elseif InterfaceOptions_AddCategory then
-        InterfaceOptions_AddCategory(p)
+        InterfaceOptions_AddCategory(stub)
     end
 end
 
 function O:Open()
-    if not self.panel then self:Register() end
-    if Settings and Settings.OpenToCategory and self.category then
-        local id = self.category.GetID and self.category:GetID() or self.category.ID
-        pcall(Settings.OpenToCategory, id)
-    elseif InterfaceOptionsFrame_OpenToCategory and self.panel then
-        InterfaceOptionsFrame_OpenToCategory(self.panel)
-    end
+    local w = self:Build()
+    w:Show()
+    if w.Raise then w:Raise() end
+end
+
+function O:Toggle()
+    local w = self:Build()
+    if w:IsShown() then w:Hide() else self:Open() end
 end

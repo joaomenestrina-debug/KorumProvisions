@@ -1,7 +1,7 @@
 --[[
     Korum Provisions - the words, in English and in Brazilian Portuguese
 
-    KP.T(key, ...) gives the text in the language chosen on the settings page (profile.lang: "auto" follows the game's
+    KP.T(key, ...) gives the text in the language chosen in the settings window (profile.lang: "auto" follows the game's
     language, "en", "pt"), formatted with the values given. A key with no text in the language uses the English one.
 ]]
 
@@ -30,7 +30,7 @@ L.en = {
     -- the warning
     warn_have = "you have %d of %d recommended",
     warn_none = "none in the bags: click the icon to see where to buy it",
-    warn_pet_choose = "choose it on the settings page: click the icon",
+    warn_pet_choose = "choose it in the settings window: click the icon",
     warn_line = "Effect off: %s (%s; %s).",
     -- the tooltip of an icon
     tip_scope = "It stays on the ranged weapon for good (until another scope). Click with it in the bags to apply it.",
@@ -42,7 +42,7 @@ L.en = {
     tip_spare = ", with %d spare for when you die",
     tip_rec_scope = "Recommended: %d (a scope does not run out). In the bags: %d.",
     tip_others = "Other options: %s",
-    tip_custom = "Your own choice (settings page).",
+    tip_custom = "Your own choice (settings window).",
     tip_table = "The table suggests: %s",
     tip_use = "Click to use.",
     tip_buy = "Not in the bags. Click to go buy it.",
@@ -70,20 +70,22 @@ L.en = {
     r_nothing = "Nothing to restock here (or everything is already at its amount).",
     r_tip_title = "Korum Provisions: restock",
     r_tip_amounts = "Drink %d · Food %d · Ammo %d",
-    r_tip_hint = "The amounts are on the settings page (/kp options) or in /kp restock <drink|food|ammo|item> <n>.",
+    r_tip_hint = "The amounts are in the settings window (/kp options) or in /kp restock <drink|food|ammo|item> <n>.",
     r_show = "Restock: drink %d, food %d, ammo %d.",
     r_usage = "Use /kp restock drink|food|ammo <n>, or /kp restock <item link or id> <n> (0 forgets it).",
     r_usage_short = "Usage: /kp restock <drink|food|ammo|item> <amount>",
     r_set = "Restock %s up to %d.",
     r_unknown = "Item not recognized: use its link (shift-click) or its id.",
     r_removed = "%s off the list.",
-    -- the settings page
+    -- the settings window
+    o_stub = "The settings are in a window of their own, which can stay open beside your bags (drag their items onto it).",
+    o_open = "Open the settings",
     o_sub = "The elixir, weapon buff and food of the leveling (levels 15 to 60), with the amount for your session, and a "
         .. "Restock button at the merchant.",
     o_card_buffs = "Leveling buffs",
     o_on = "On", o_onD = "Elixir, weapon buff and food of your class; a click uses it or leads to where it is sold",
     o_warn = "Warn when an effect is off", o_warnD = "On the screen and in the chat, out of combat, and again every 5 minutes",
-    o_hud = "Show the icons", o_hudD = "Drag the strip by its tab; a right click on the tab opens this page",
+    o_hud = "Show the icons", o_hudD = "Drag the strip by its tab; a right click on the tab opens this window",
     o_sound = "Sound with the warning", o_soundD = "The alert sound together with the warning of an effect off",
     o_card_amounts = "Amounts",
     o_hours = "Hours of play per session (the icon shows \"have/recommended\")",
@@ -97,7 +99,7 @@ L.en = {
     pet_choose = "your pet's food (not chosen yet)",
     tip_rec_potion = "Recommended: %d to carry. In the bags: %d.",
     tip_pet_happy = "Your pet is happy.", tip_pet_hungry = "Your pet is not happy: feed it.",
-    tip_pet_choose = "Drop your pet's food on its square on the settings page. Click to open it.",
+    tip_pet_choose = "Drop your pet's food on its square in the settings window. Click to open it.",
     tip_list = "Your list, in order: %s",
     c_custom_added = "%s: %s added as choice %d.",
     c_custom_removed = "%s: %s removed.",
@@ -163,7 +165,7 @@ L.pt = {
     buy_ah_listed = ". Adicionei à lista \"%s\" do Korum Radar.",
     warn_have = "você tem %d de %d recomendados",
     warn_none = "não tem na bolsa: clique no ícone para saber onde comprar",
-    warn_pet_choose = "escolha na página de opções: clique no ícone",
+    warn_pet_choose = "escolha na janela de opções: clique no ícone",
     warn_line = "Efeito inativo: %s (%s; %s).",
     tip_scope = "Fica na arma à distância para sempre (até outra mira). Clique com ela na bolsa para aplicar.",
     tip_scope_upgrade = "Sua mira dá +%d de dano; esta dá +%d. Vale trocar.",
@@ -174,7 +176,7 @@ L.pt = {
     tip_spare = ", com %d de reserva para quando morrer",
     tip_rec_scope = "Recomendado: %d (a mira não acaba). Na bolsa: %d.",
     tip_others = "Outras opções: %s",
-    tip_custom = "Sua escolha (página de opções).",
+    tip_custom = "Sua escolha (janela de opções).",
     tip_table = "A tabela sugere: %s",
     tip_use = "Clique para usar.",
     tip_buy = "Não está na bolsa. Clique para ir comprar.",
@@ -206,12 +208,14 @@ L.pt = {
     r_set = "Reabastecer %s até %d.",
     r_unknown = "Não reconheci o item: use o link (shift-clique) ou o id.",
     r_removed = "%s fora da lista.",
+    o_stub = "As configurações ficam numa janela própria, que pode ficar aberta junto com as bolsas (arraste os itens delas para ela).",
+    o_open = "Abrir as configurações",
     o_sub = "Elixir, buff de arma e comida do leveling (níveis 15 a 60), com a quantidade para a sua sessão, e o botão "
         .. "Reabastecer do vendedor.",
     o_card_buffs = "Buffs do leveling",
     o_on = "Ligado", o_onD = "Elixir, buff de arma e comida da sua classe; o clique usa ou leva até onde comprar",
     o_warn = "Avisar quando um efeito não estiver ativo", o_warnD = "Na tela e no chat, fora de combate, e de novo a cada 5 minutos",
-    o_hud = "Mostrar os ícones", o_hudD = "Arraste a faixa pela aba de cima; clique direito na aba abre esta página",
+    o_hud = "Mostrar os ícones", o_hudD = "Arraste a faixa pela aba de cima; clique direito na aba abre esta janela",
     o_sound = "Som no aviso", o_soundD = "O som de alerta junto do aviso de efeito inativo",
     o_card_amounts = "Quantidades",
     o_hours = "Horas de jogo por sessão (o ícone mostra \"tem/recomendado\")",
@@ -225,7 +229,7 @@ L.pt = {
     pet_choose = "a comida do pet (ainda não escolhida)",
     tip_rec_potion = "Recomendado: %d para levar. Nas bolsas: %d.",
     tip_pet_happy = "Seu pet está feliz.", tip_pet_hungry = "Seu pet não está feliz: alimente-o.",
-    tip_pet_choose = "Solte a comida do pet no quadrado dela na página de opções. Clique para abri-la.",
+    tip_pet_choose = "Solte a comida do pet no quadrado dela na janela de opções. Clique para abri-la.",
     tip_list = "Sua lista, em ordem: %s",
     c_custom_added = "%s: %s entrou como opção %d.",
     c_custom_removed = "%s: %s saiu.",

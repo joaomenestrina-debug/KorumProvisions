@@ -1,4 +1,6 @@
 **1.2.0**
+- The settings are in a window of their own, like the other Korum addons: it stays open beside your bags, so their
+  items can be dragged onto the squares. Options > AddOns keeps a button that opens it.
 - Up to three items of your own per slot: the first one in your bags is used, and they count together.
 - Hide any slot from the strip.
 - Healing potion slot (off until shown): how many to carry.

@@ -52,8 +52,8 @@ leveling. Each slot lists the other good options in its tooltip.
 
 ## Your own items
 
-Rather carry something else? Drag an item from your bags onto its slot on the settings page, and the strip uses it at
-every level: the count, the warning, the click and the Restock button follow it.
+Rather carry something else? Open the settings window (/kp options) beside your bags and drag an item onto its slot,
+and the strip uses it at every level: the count, the warning, the click and the Restock button follow it.
 
 - Up to **three per slot**: the first one in your bags is used, and they count together.
 - **Hide** takes a slot off the strip; **Default** puts back the table's item.

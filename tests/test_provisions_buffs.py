@@ -363,25 +363,43 @@ class BuffsTest(unittest.TestCase):
 
     def test_in_combat_the_icons_are_drawn_again_but_not_shown_hidden_or_moved(self):
         self.lua.execute("BAGS[2454] = 9; BAGS[5480] = 12")
-        self.lua.execute("AURAS = {{name = 'x', spellId = 9000, icon = 1}, {name = 'Well Fed', spellId = 2, icon = 2}}")
+        self.lua.execute("AURAS = {{name = 'x', spellId = 9000, icon = 1, expirationTime = NOW + 30}, {name = 'Well Fed', spellId = 2, icon = 2}}")
         self.call(self.B, "Refresh")
         pot = "KorumProvisionsBuffpot"
         self.assertFalse(self.lua.eval(pot + ".icon._desat or false"))
         self.lua.execute(pot + ".icon.SetDesaturated = function(self, v) self._desat = v end")
         shown = self.lua.eval("KorumProvisionsBuffweapon:IsShown()")
-        # a fight: an elixir drunk, the effect ends, the count and the colour follow
-        self.lua.execute("COMBAT = true; BAGS[2454] = 8; AURAS = {{name = 'Well Fed', spellId = 2, icon = 2}}")
+        # a fight: the game hides the auras (the list comes back empty): what was on stays on, with its time
+        self.lua.execute("COMBAT = true; BAGS[2454] = 8; AURAS = {}")
         self.call(self.B, "Refresh")
         self.assertTrue(self.lua.eval(pot + ".count:GetText()").startswith("8/"))
+        self.assertFalse(self.lua.eval(pot + ".icon._desat"))                        # still green
+        self.assertEqual(self.lua.eval(pot + ".time._text"), "30s")
+        # until the moment it was seen to end
+        self.lua.execute("NOW = NOW + 31")
+        self.call(self.B, "Refresh")
         self.assertTrue(self.lua.eval(pot + ".icon._desat"))                         # off: red
         self.assertEqual(self.lua.eval("KorumProvisionsBuffweapon:IsShown()"), shown)  # nothing shown or hidden
         # an aura the game hides in a fight is not an effect that ended
         self.lua.execute("AURAS = {{name = 'x', spellId = 9000, icon = 1}}; COMBAT = false")
         self.call(self.B, "Refresh")
+        self.assertFalse(self.lua.eval(pot + ".icon._desat"))                        # the fight's end reads them again
+        self.call(self.B, "Refresh")
         self.lua.execute("COMBAT = true; issecretvalue = function(v) return v == 'S' end")
         self.lua.execute("AURAS = {{name = 'S', spellId = 'S', icon = 'S'}}")
         self.call(self.B, "Refresh")
         self.assertFalse(self.lua.eval(pot + ".icon._desat"))
+
+    def test_the_start_of_a_fight_before_the_lock_keeps_what_was_on(self):
+        self.lua.execute("BAGS[2454] = 9; AURAS = {{name = 'x', spellId = 9000, icon = 1}, {name = 'Well Fed', spellId = 2, icon = 2}}")
+        self.call(self.B, "Refresh")
+        # the fight has begun (the player is in combat) but the strip is not locked yet; the auras are already hidden
+        self.lua.execute("UnitAffectingCombat = function() return true end; AURAS = {}; PRINTS = {}")
+        self.call(self.B, "Refresh")
+        self.assertTrue(self.lua.eval("QM.Buffs.status.pot.active"))
+        self.assertTrue(self.lua.eval("QM.Buffs.status.food.active"))
+        self.call(self.B, "Warn", True)
+        self.assertEqual(self.said(), [])                                            # no warning in a fight
 
     def test_a_potion_none_asked_for_is_not_red(self):
         self.lua.execute("QM.db.profile.buffs = {potions = 0}")

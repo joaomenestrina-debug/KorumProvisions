@@ -936,6 +936,7 @@ end
 function B:Warn(force)
     if not Settings().enabled or not Settings().warn then return end
     if InCombatLockdown and InCombatLockdown() then return end
+    if UnitAffectingCombat and UnitAffectingCombat("player") then return end
     if UnitIsDeadOrGhost and UnitIsDeadOrGhost("player") then return end
     local plan = self:Plan()
     if not plan then return end
@@ -1221,9 +1222,26 @@ local function Paint(b, s)
     b.haveItem = s.count > 0
 end
 
+-- In a fight the game hides the player's auras from addons (the list comes back empty, or with hidden values): an effect seen
+-- on before the fight stays on, with its time, until the moment it was seen to end. The fight's end reads the auras again.
+local function InFight()
+    return (InCombatLockdown and InCombatLockdown()) or (UnitAffectingCombat and UnitAffectingCombat("player")) or false
+end
+B.InFight = InFight
+
+local function Hold(status, prev)
+    if not (status and prev) then return end
+    for _, slot in ipairs(SLOTS) do
+        local s, p = status[slot], prev[slot]
+        if s and p and s.active == false and p.active == true and not s.stockOnly
+            and not (p.expires and p.expires > 0 and p.expires <= Now()) then
+            s.active, s.expires = true, p.expires
+        end
+    end
+end
+
 -- In a fight: the icons on the strip are drawn again (colour, count, time), but none is shown, hidden or moved and what a
--- click does stays (the icons are secure buttons: the game blocks that in a fight). Those wait for the fight's end. An aura
--- the game hides from addons in a fight is not taken for an effect that ended: the icon keeps what it showed.
+-- click does stays (the icons are secure buttons: the game blocks that in a fight). Those wait for the fight's end.
 function B:RefreshInCombat()
     local f = self.frame
     local prev = self.status
@@ -1231,11 +1249,9 @@ function B:RefreshInCombat()
     local plan = self:Plan()
     local status = plan and self:Status(plan)
     if not status then return end
+    Hold(status, prev)
     for _, slot in ipairs(SLOTS) do
         local b, s, p = f.buttons[slot], status[slot], prev[slot]
-        if s and p and status.aurasHidden and s.active == false and p.active == true then
-            s.active, s.expires = true, p.expires
-        end
         if s and b and b:IsShown() then
             Paint(b, s)
             if not (p and p.item == s.item) then b.pending = true end
@@ -1256,6 +1272,8 @@ function B:Refresh()
     end
     local f = self:BuildFrame()
     local status = self:Status(plan)
+    -- the start of a fight, before the game locks the strip: the auras are already hidden
+    if InFight() then Hold(status, self.status) end
     self.status = status
     local inCombat = InCombatLockdown and InCombatLockdown()
     local shownAny = false

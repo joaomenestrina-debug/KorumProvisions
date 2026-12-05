@@ -665,6 +665,16 @@ function B:Duration(slot, item)
     return DURATION[slot] or 60
 end
 
+-- Whether an item gives an effect that lasts (its time was seen, the table or its description tells one): an elixir does, a
+-- healing potion does not.
+local function Lasts(item)
+    if not (item and item.id) then return false end
+    local d = Char().durations
+    if d and tonumber(d[item.id]) then return true end
+    return (item.dur or ItemMinutes(item)) and true or false
+end
+B.Lasts = Lasts
+
 -- An effect seen on: how long it lasts is kept for its item (seconds -> minutes).
 local function Learn(item, seconds)
     if not (item and item.id and type(seconds) == "number" and seconds >= 60) then return end
@@ -751,7 +761,13 @@ function B:Active(slot, plan, auras)
         if on then return true, a, it end
         return false
     elseif slot == "potion" then
-        return nil                                             -- only a count to carry
+        -- only a count to carry; but an item of the player's there that lasts (an elixir) is watched like the others
+        local lasting = {}
+        for _, it in ipairs(own or {}) do
+            if Lasts(it) then lasting[#lasting + 1] = it end
+        end
+        if #lasting == 0 then return nil end
+        return ListAura(lasting, auras)
     elseif slot == "petfood" then
         local h = self:PetHappiness()
         if not h then return nil end
@@ -785,7 +801,7 @@ function B:Status(plan)
                 need = self:Recommended(slot, item), options = plan.options and plan.options[slot],
                 custom = plan.custom and plan.custom[slot] or nil, list = plan.lists and plan.lists[slot] or nil,
                 tablePick = plan.picks and plan.picks[slot] or nil,
-                stockOnly = slot == "potion" or nil}
+                stockOnly = (slot == "potion" and active == nil) or nil}
             if item.scope then
                 -- a scope stays: one is needed only while the weapon has none, or a weaker one than the table's
                 local enchant, dmg = B.RangedScope()
@@ -1061,7 +1077,7 @@ local function BuildButton(frame, index, slot)
         end
         local hours = tonumber(Settings().hours) or 2
         local spare = B:Reserve(self.slot)
-        if s.stockOnly then
+        if s.stockOnly or self.slot == "potion" then
             GameTooltip:AddLine(T("tip_rec_potion", s.need or 0, s.count), s.count < (s.need or 0) and 1 or 0.8,
                 s.count < (s.need or 0) and 0.55 or 0.9, s.count < (s.need or 0) and 0.45 or 1, true)
         elseif s.item.scope then

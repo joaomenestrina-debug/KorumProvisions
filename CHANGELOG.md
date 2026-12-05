@@ -1,6 +1,8 @@
 **1.3.1**
 - The icons no longer turn red as soon as a fight starts: the game hides your buffs from addons in combat, so an effect
   that was on before the fight stays green, with its time, until the moment it ends. No warning in a fight either.
+- An item of yours that lasts (an elixir) in the Healing potion slot is watched like the others: green while its
+  effect is on, with its time. A healing potion there is still only a count.
 
 **1.3.0**
 - Two free slots, Extra 1 and Extra 2: drop any item with an effect there (a scroll, another elixir) and it gets its own

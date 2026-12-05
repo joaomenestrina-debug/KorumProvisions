@@ -401,6 +401,28 @@ class BuffsTest(unittest.TestCase):
         self.call(self.B, "Warn", True)
         self.assertEqual(self.said(), [])                                            # no warning in a fight
 
+    def test_an_elixir_in_the_potion_slot_shows_its_effect_and_time(self):
+        self.call(self.B, "SetSlotShown", "potion", True)
+        # a healing potion of the player's: only a count, as before
+        self.lua.execute("SPELLS[929] = {'Cura', 441}")
+        self.call(self.B, "SetCustom", "potion", 929)
+        self.lua.execute("BAGS[929] = 3")
+        self.assertTrue(self.call(self.B, "Status").potion.stockOnly)
+        # an elixir that lasts: watched, with its time
+        self.lua.execute("""
+            SPELLS[3382] = {'Sangue de Troll', 3219}
+            C_Spell = {GetSpellDescription = function(id) return id == 3219 and 'Regenera 2 de vida a cada 5 s por 1 hora.' or '' end}
+            BAGS[3382] = 4
+        """)
+        self.call(self.B, "SetCustom", "potion", 3382, 1)
+        s = self.call(self.B, "Status").potion
+        self.assertIsNone(s.stockOnly)
+        self.assertFalse(s.active)
+        self.lua.execute("AURAS = {{name = 'sangue de troll', spellId = 3219, icon = 1, expirationTime = NOW + 600, duration = 3600}}")
+        self.call(self.B, "Refresh")
+        self.assertTrue(self.lua.eval("QM.Buffs.status.potion.active"))
+        self.assertEqual(self.lua.eval("KorumProvisionsBuffpotion.time._text"), "10m")
+
     def test_a_potion_none_asked_for_is_not_red(self):
         self.lua.execute("QM.db.profile.buffs = {potions = 0}")
         self.call(self.B, "SetSlotShown", "potion", True)
